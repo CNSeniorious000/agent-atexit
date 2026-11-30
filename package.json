@@ -18,7 +18,7 @@
     "validate": "bun run scripts/validate.ts"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.0-alpha.1",
+    "@deepseek-ai/cordis": "4.2.0-alpha.2",
     "@deepseek-ai/dsh-agent": "0.2.3-alpha.2",
     "@deepseek-ai/dsh-attachment": "0.2.3-alpha.2",
     "@deepseek-ai/dsh-tools": "0.2.3-alpha.2",
