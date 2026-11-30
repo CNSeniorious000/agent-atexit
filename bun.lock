@@ -5,7 +5,7 @@
     "": {
       "name": "agent-atexit",
       "devDependencies": {
-        "@deepseek-ai/cordis": "4.2.0-alpha.1",
+        "@deepseek-ai/cordis": "4.2.0-alpha.2",
         "@deepseek-ai/dsh-agent": "0.2.3-alpha.2",
         "@deepseek-ai/dsh-attachment": "0.2.3-alpha.2",
         "@deepseek-ai/dsh-tools": "0.2.3-alpha.2",
@@ -110,7 +110,7 @@
 
     "@aws/lambda-invoke-store": ["@aws/lambda-invoke-store@0.3.0", "", {}, "sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ=="],
 
-    "@deepseek-ai/cordis": ["@deepseek-ai/cordis@4.2.0-alpha.1", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.0-alpha.1", "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@deepseek-ai/cordis-plugin-include": "~1.2.0-alpha.1", "@deepseek-ai/cordis-plugin-loader": "~1.2.0-alpha.1" }, "optionalPeers": ["@deepseek-ai/cordis-plugin-include", "@deepseek-ai/cordis-plugin-loader"], "bin": { "cordis": "bin.js" } }, "sha512-SnqATTN5V8Izqu9LsWon6vxKedppIAhHaeBQ5r8D188UgG+VzNI3rpO5SIfzqxWt/3OUUCLo9OiXganW0IGdnA=="],
+    "@deepseek-ai/cordis": ["@deepseek-ai/cordis@4.2.0-alpha.2", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.0-alpha.2", "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@deepseek-ai/cordis-plugin-include": "~1.2.0-alpha.2", "@deepseek-ai/cordis-plugin-loader": "~1.2.0-alpha.2" }, "optionalPeers": ["@deepseek-ai/cordis-plugin-include", "@deepseek-ai/cordis-plugin-loader"], "bin": { "cordis": "bin.js" } }, "sha512-lG/gjpWPa2zqtT29u2jdgnq4GkoMyDIlciG7uabo2oEgzSnLUCPPHBs97oGyUiB2jLfonLQEO2AqNJtAh0YOFg=="],
 
     "@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.10.0-alpha.2", "", {}, "sha512-ijTy/TRrxTlbweBjBx/N9KkZrSOPYFdYsjvb5OkfgJtb8I8m8AZjcBiu9Mipqz392r2hhGFIjm+hgUfIbWCZCQ=="],
 
