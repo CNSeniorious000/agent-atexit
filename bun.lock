@@ -9,7 +9,7 @@
         "@deepseek-ai/dsh-agent": "0.2.3-alpha.3",
         "@deepseek-ai/dsh-attachment": "0.2.3-alpha.3",
         "@deepseek-ai/dsh-tools": "0.2.3-alpha.3",
-        "@deepseek-ai/schemastery": "3.20.0-alpha.2",
+        "@deepseek-ai/schemastery": "3.20.0-alpha.3",
         "@opencode-ai/plugin": "^1.18.27",
         "@opencode/plugin": "2.4.3",
         "@types/bun": "^1.3.10",
@@ -144,7 +144,7 @@
 
     "@deepseek-ai/dsh-util-values": ["@deepseek-ai/dsh-util-values@0.2.3-alpha.3", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.2.0-alpha.2" } }, "sha512-PlcllsmWnELCa3cyTVfOvPV85QRVDmidLvDObcSVgLDoPrZ+oIKStw4wZquT+DljRD52z0zjeavAz60alDBc4A=="],
 
-    "@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.0-alpha.2", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.0-alpha.2", "@standard-schema/spec": "^1.1.0" } }, "sha512-o0WnC245W+eOuAEdcdJTF0tvF7N+/lhOLJqjwDCD2+jlLBhE7+90yOKkYCiGnKUlObica0fQCaJLaFH+TLpNLw=="],
+    "@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.0-alpha.3", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.0-alpha.3", "@standard-schema/spec": "^1.1.0" } }, "sha512-Apa5biZZmQZHonNcq1FRCotLjf6tNPspgbfSl8uqJXL4jJ5oXO9HNkzbgH+7S5C0n9nM3zjOSH8UOJ/OYe4dAQ=="],
 
     "@gar/promise-retry": ["@gar/promise-retry@1.0.3", "", {}, "sha512-GmzA9ckNokPypTg10pgpeHNQe7ph+iIKKmhKu3Ob9ANkswreCx7R3cKmY781K8QK3AqVL3xVh9A42JvIAbkkSA=="],
 
