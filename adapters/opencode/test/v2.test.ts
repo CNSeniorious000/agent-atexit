@@ -1,8 +1,9 @@
 import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
+import { removeStateRoot } from "./state-root";
 
 for (const lifecycle of ["dispose", "session.deleted"] as const) test(`native v2 entry registers tools and drains on ${lifecycle}`, async () => {
   // Bundled plugin modules own process-wide stores; isolate native generations like their hosts do.
@@ -49,6 +50,6 @@ for (const lifecycle of ["dispose", "session.deleted"] as const) test(`native v2
   } finally {
     if (saved === undefined) delete process.env.AGENT_ATEXIT_STATE_DIR; else process.env.AGENT_ATEXIT_STATE_DIR = saved;
     delete process.env.AGENT_ATEXIT_ASK;
-    await rm(root, { recursive: true, force: true });
+    await removeStateRoot(root);
   }
 });

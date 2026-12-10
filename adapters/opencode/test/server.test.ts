@@ -1,17 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Hooks, PluginModule, ToolContext } from "@opencode-ai/plugin";
+import { removeStateRoot } from "./state-root";
 
 const roots: string[] = [];
 
 afterEach(async () => {
   delete process.env.AGENT_ATEXIT_ASK;
   delete process.env.AGENT_ATEXIT_STATE_DIR;
-  await Promise.all(roots.splice(0).map((root) => rm(root, { force: true, recursive: true })));
+  await Promise.all(roots.splice(0).map(removeStateRoot));
 });
 
 async function waitForFile(path: string): Promise<string> {

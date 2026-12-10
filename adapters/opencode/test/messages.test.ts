@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Hooks, PluginModule } from "@opencode-ai/plugin";
+import { removeStateRoot } from "./state-root";
 
 type Transform = NonNullable<Hooks["experimental.chat.messages.transform"]>;
 type Message = Parameters<Transform>[1]["messages"][number];
@@ -13,7 +14,7 @@ const timing = '\n\n<tool_timing start="1970-01-01T00:00:01.000Z" end="1970-01-0
 
 afterEach(async () => {
   delete process.env.AGENT_ATEXIT_STATE_DIR;
-  await Promise.all(roots.splice(0).map((root) => rm(root, { force: true, recursive: true })));
+  await Promise.all(roots.splice(0).map(removeStateRoot));
 });
 
 async function fixture() {

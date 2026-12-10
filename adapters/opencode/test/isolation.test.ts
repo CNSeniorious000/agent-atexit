@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ActionStore } from "../../../packages/core/src/index.ts";
+import { removeStateRoot } from "./state-root";
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "atexit-isolation-")), saved = process.env.AGENT_ATEXIT_STATE_DIR;
@@ -13,7 +14,7 @@ async function fixture() {
   const context = (sessionID: string) => ({ sessionID, directory: root, worktree: root, agent: "build", messageID: "message", abort: new AbortController().signal, metadata() {}, async ask() {} });
   const argv = (name: string) => [process.execPath, "-e", `require('fs').writeFileSync(${JSON.stringify(join(root, name))}, 'done')`];
   const wait = async (name: string) => { for (let i = 0; i < 100 && !await Bun.file(join(root, name)).exists(); i++) await Bun.sleep(20); expect(await readFile(join(root, name), "utf8")).toBe("done"); };
-  return { root, hooks, context, argv, wait, async close() { if (saved === undefined) delete process.env.AGENT_ATEXIT_STATE_DIR; else process.env.AGENT_ATEXIT_STATE_DIR = saved; await rm(root, { recursive: true, force: true }); } };
+  return { root, hooks, context, argv, wait, async close() { if (saved === undefined) delete process.env.AGENT_ATEXIT_STATE_DIR; else process.env.AGENT_ATEXIT_STATE_DIR = saved; await removeStateRoot(root); } };
 }
 
 test("disposing one instance preserves another instance's pending registration and rejects foreign IDs", async () => {
