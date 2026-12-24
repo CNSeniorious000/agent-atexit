@@ -4,8 +4,9 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import z from "@deepseek-ai/schemastery";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-import { ActionStore, executeRun, resolveStateRoot, type RunRecord, type SessionBinding } from "../../../packages/core/src/index.ts";
-import { cancelGuidance, registerGuidance } from "../../../packages/core/src/guidance.ts";
+import { ActionStore, executeRun, resolveStateRoot, sessionKey, type RunRecord, type SessionBinding } from "../../../packages/core/src/index.ts";
+import { cancellationResult, listResult, registrationResult } from "../../../packages/core/src/results.ts";
+import { argvGuidance, cancelGuidance, keyGuidance, listGuidance, registerGuidance, resourceExamples, timeoutGuidance } from "../../../packages/core/src/guidance.ts";
 
 export const name = "atexit";
 export const inject = ["tools"];
@@ -83,18 +84,19 @@ export function apply(ctx: Context, config: Config = {}): void {
     }
   }, { global: true });
   ctx.on("tools/pre-execute", (exec, next) => config.ask && exec.name === "atexit_register" ? Promise.resolve({ kind: "ask", reason: "Authorize this exact argv command to execute later when the current agent session exits." }) : next(), { global: true });
+  const summary = { registration_id: { type: "string", required: true }, state: { type: "string", required: true } } as const;
   ctx.tools.register(defineTool({
     name: "atexit_register",
-    description: registerGuidance + "argv executes directly, without a shell.",
+    description: `${registerGuidance} Cover temporary resources such as ${resourceExamples}. Batch with ready independent work.`,
     parameters: {
-      argv: { type: "array", required: true, items: { type: "string" }, description: "Executable followed by literal arguments." },
-      cwd: { type: "string", description: "Absolute working directory. Defaults to the effective working directory when available, otherwise the session cwd." },
-      key: { type: "string", description: "Optional replacement key." },
-      timeout_ms: { type: "integer", description: "Command timeout in milliseconds. Defaults to 30000." },
+      argv: { type: "array", required: true, items: { type: "string" }, description: argvGuidance },
+      cwd: { type: "string", description: "Absolute path. Defaults to the effective working directory." },
+      key: { type: "string", description: keyGuidance },
+      timeout_ms: { type: "integer", description: timeoutGuidance },
     },
     output: {
-      schema: { type: "object", additionalProperties: false, properties: { registration_id: { type: "string", required: true }, state: { type: "string", required: true } } },
-      render: (_args, value) => [{ type: "text", text: `Registered ${String((value as { registration_id: string }).registration_id)} for session exit.` }],
+      schema: { type: "object", additionalProperties: false, properties: summary },
+      render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }],
     },
     async execute(args, exec) {
       if (!exec.agent) throw new Error("atexit_register requires an owning agent session");
@@ -104,35 +106,44 @@ export function apply(ctx: Context, config: Config = {}): void {
       const registration = await store.register({ argv: input.argv as [string, ...string[]], cwd: input.cwd ?? currentDirectory?.(exec.agent) ?? binding.cwd, ...(input.key === undefined ? {} : { key: input.key }), ...(input.timeout_ms === undefined ? {} : { timeoutMs: input.timeout_ms }) });
       const result = await store.bind(registration.id, binding);
       if (result.lateRun) await startRun(result.lateRun);
-      return { registration_id: registration.id, state: result.registration.state };
+      return registrationResult(result.registration);
     },
   }));
   ctx.tools.register(defineTool({
     name: "atexit_cancel",
-    description: cancelGuidance,
+    description: cancelGuidance + " A stop acknowledgment alone is insufficient. Batch with ready independent work.",
     parameters: { registration_id: { type: "string", required: true } },
     output: {
-      schema: { type: "object", additionalProperties: false, properties: { cancelled: { type: "boolean", required: true }, registration_id: { type: "string", required: true }, state: { type: "string", required: true } } },
+      schema: { type: "object", additionalProperties: false, properties: { cancelled: { type: "boolean", required: true }, state: summary.state } },
       render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }],
     },
     async execute(args) {
       const input = args as { registration_id: string };
-      const result = await store.cancel(input.registration_id);
-      return { cancelled: result.cancelled, registration_id: input.registration_id, state: result.registration.state };
+      return cancellationResult(await store.cancel(input.registration_id));
     },
   }));
   ctx.tools.register(defineTool({
     name: "atexit_list",
-    description: "Inspect atexit registrations by IDs previously returned to this session.",
-    parameters: { registration_ids: { type: "array", required: true, items: { type: "string" } } },
+    description: listGuidance,
+    parameters: { registration_ids: { type: "array", required: true, items: { type: "string" } }, details: { type: "boolean" } },
     output: {
-      schema: { type: "object", additionalProperties: false, properties: { registrations: { type: "array", required: true, items: { type: "object", additionalProperties: false, properties: { registration_id: { type: "string", required: true }, state: { type: "string", required: true } } } } } },
+      schema: { type: "object", additionalProperties: false, properties: {
+        registrations: { type: "array", required: true, items: { type: "object", additionalProperties: false, properties: {
+          ...summary, argv: { type: "array", items: { type: "string" } }, cwd: { type: "string" }, key: { type: "string" }, timeout_ms: { type: "integer" },
+        } } },
+      } },
       render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }],
     },
-    async execute(args) {
-      const input = args as { registration_ids: string[] };
-      const registrations = await store.list(input.registration_ids);
-      return { registrations: registrations.map((registration) => ({ registration_id: registration.id, state: registration.state })) };
+    async execute(args, exec) {
+      const input = args as { registration_ids: string[]; details?: boolean };
+      // An omitted filter would make ActionStore.list enumerate every session.
+      const records = await store.list(input.registration_ids ?? []);
+      if (input.details) {
+        if (!exec.agent) throw new Error("Cleanup details require an owning agent session");
+        const owner = sessionKey("dsh", String(exec.agent.session.id));
+        if (records.some(record => record.sessionKey !== owner)) throw new Error("Registration does not belong to this session");
+      }
+      return listResult(records, input.details);
     },
   }));
 }

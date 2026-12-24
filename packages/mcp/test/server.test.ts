@@ -57,13 +57,27 @@ describe("agent-atexit MCP server", () => {
     try {
       const tools = await client.listTools();
       expect(tools.tools.map((tool) => tool.name).toSorted()).toEqual(["atexit_cancel", "atexit_list", "atexit_register"]);
-      const registered = await client.callTool({ arguments: { argv: ["echo", "hello"] }, name: "atexit_register" });
-      const id = (registered.structuredContent as { registration_id?: string } | undefined)?.registration_id;
+      const idSchema = tools.tools.find(tool => tool.name === "atexit_cancel")!.inputSchema.properties!.registration_id;
+      expect(idSchema).toMatchObject({ type: "string", format: "uuid" });
+      expect(idSchema).not.toHaveProperty("pattern");
+      expect((await client.callTool({ name: "atexit_cancel", arguments: { registration_id: "invalid" } })).isError).toBe(true);
+      expect((await client.callTool({ name: "atexit_list", arguments: { registration_ids: ["invalid"] } })).isError).toBe(true);
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const result = await client.callTool({ name, arguments: args });
+        expect(result.isError).not.toBe(true);
+        expect(result.content).toEqual([{ type: "text", text: JSON.stringify(result.structuredContent) }]);
+        return result.structuredContent as Record<string, unknown>;
+      };
+      const command = { argv: ["echo", "private".repeat(1000)], cwd: root, key: "probe", timeout_ms: 1200 };
+      const registered = await call("atexit_register", command);
+      const id = registered.registration_id;
       expect(id).toBeString();
-      const listed = await client.callTool({ arguments: { registration_ids: [id] }, name: "atexit_list" });
-      expect((listed.structuredContent as { registrations: unknown[] }).registrations).toHaveLength(1);
-      const cancelled = await client.callTool({ arguments: { registration_id: id }, name: "atexit_cancel" });
-      expect(cancelled.structuredContent).toMatchObject({ cancelled: true, registration_id: id, state: "cancelled" });
+      expect(registered).toEqual({ registration_id: id, state: "provisional" });
+      expect(await call("atexit_list", { registration_ids: [id] })).toEqual({ registrations: [registered] });
+      expect(await call("atexit_list", { registration_ids: [id], details: true })).toEqual({ registrations: [{ ...registered, ...command }] });
+      expect(await call("atexit_cancel", { registration_id: id })).toEqual({ cancelled: true, state: "cancelled" });
+      expect(await call("atexit_cancel", { registration_id: id })).toEqual({ cancelled: false, state: "cancelled" });
+      expect(await call("atexit_list", { registration_ids: [id], details: false })).toEqual({ registrations: [{ registration_id: id, state: "cancelled" }] });
     } finally {
       await client.close();
     }

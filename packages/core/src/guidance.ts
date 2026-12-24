@@ -1,4 +1,10 @@
 // One source for the wording every JS host interpolates. The Kimi manifest and the cleanup skill are static copies, so scripts/validate.ts keeps them from drifting.
 export const resourceExamples = "servers, browsers, containers, VMs, worktrees, temp dirs";
-export const registerGuidance = `Register scoped cleanup argv for temporary resources kept live across calls: ${resourceExamples}. Cover all newly acquired resources in the first response after their real cleanup targets are known, alongside use, inspection, or other independent task work. Use parallel calls or one orchestration invocation to avoid a separate bookkeeping turn. Register before creation only if cleanup tolerates the known target's absence. `;
-export const cancelGuidance = "Remove a fallback without executing it. Confirm resource release before cancelling; a stop acknowledgment alone is insufficient. Never parallelize cancellation with its cleanup or the check establishing release. Then combine cancellation with independent remaining work, including cleanup of other resources. A separate call is appropriate when none remains. Creation confirmed to have left no resource also permits cancellation. Claimed or running commands cannot be cancelled.";
+export const registerGuidance = "Register session-exit cleanup as soon as the target is known. Register before creation only if cleanup tolerates absence.";
+export const cancelGuidance = "Cancel a provisional or pending fallback without running it. First confirm the exact target was released or never created.";
+export const listGuidance = "Check registration states by ID. Set details to include argv, cwd, key and timeout_ms.";
+export const argvGuidance = "Executable followed by literal arguments. No shell.";
+export const keyGuidance = "Replaces pending cleanup with this key in this session.";
+export const timeoutGuidance = "Execution timeout in ms. Default 30000.";
+// Advertise format: uuid without repeating Zod's regex in every tool. Runtime validation stays intact.
+export const registrationIdMeta = { description: "ID from atexit_register.", pattern: undefined };

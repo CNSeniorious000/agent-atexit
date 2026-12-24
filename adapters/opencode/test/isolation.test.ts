@@ -25,6 +25,7 @@ test("disposing one instance preserves another instance's pending registration a
     await register(a, "a"); const id = await register(b, "b");
     await expect(a.tool.atexit_cancel.execute({ registration_id: id }, f.context("a"))).rejects.toThrow("does not belong");
     await expect(a.tool.atexit_list.execute({ registration_ids: [id] }, f.context("a"))).rejects.toThrow("does not belong");
+    await expect(a.tool.atexit_list.execute({ registration_ids: [id], details: true }, f.context("a"))).rejects.toThrow("does not belong");
     await a.dispose(); await f.wait("a");
     expect((await new ActionStore(f.root).get(id)).state).toBe("pending");
     expect(await Bun.file(join(f.root, "b")).exists()).toBe(false);

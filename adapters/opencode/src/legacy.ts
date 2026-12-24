@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { ActionStore, executeRun, sessionKey, resolveStateRoot, type RunRecord, type SessionBinding } from "../../../packages/core/src/index.ts";
-import { resourceExamples } from "../../../packages/core/src/guidance.ts";
+import { cancellationResult, listResult, registrationResult } from "../../../packages/core/src/results.ts";
+import { argvGuidance, cancelGuidance, keyGuidance, listGuidance, registerGuidance, registrationIdMeta, resourceExamples, timeoutGuidance } from "../../../packages/core/src/guidance.ts";
 import { tool, type PluginModule, type ToolContext } from "@opencode-ai/plugin";
 
 type ToolCall = { tool_name?: string; tool_input?: { command?: unknown; content?: unknown; new_string?: unknown; newString?: unknown; patchText?: unknown } };
@@ -100,6 +101,7 @@ async function createHooks(context: Parameters<PluginModule["server"]>[0]): Retu
   }
 
 
+  const registrationId = tool.schema.uuid().meta(registrationIdMeta);
   const owned = async (id: string, context: ToolContext) => {
     const record = await store.get(id);
     if (record.sessionKey !== sessionKey("opencode", context.sessionID)) throw new Error("Registration does not belong to this session");
@@ -173,12 +175,12 @@ async function createHooks(context: Parameters<PluginModule["server"]>[0]): Retu
     },
     tool: {
       atexit_register: tool({
-        description: `Register runnable cleanup argv for temporary resources kept live across calls: ${resourceExamples}. Use a returned PID, session handle, or created path as the target, with ready independent work in the same response. Reuse a working executable; do not guess absolute paths. Preregistration requires a known target and absence-tolerant cleanup. argv runs without a shell.`,
+        description: `${registerGuidance} Cover temporary resources such as ${resourceExamples}. Reuse a working executable.`,
         args: {
-          argv: tool.schema.array(tool.schema.string().min(1)).min(1),
-          cwd: tool.schema.string().optional(),
-          key: tool.schema.string().min(1).max(128).optional(),
-          timeout_ms: tool.schema.number().int().min(100).max(86_400_000).optional(),
+          argv: tool.schema.array(tool.schema.string().min(1)).min(1).describe(argvGuidance),
+          cwd: tool.schema.string().optional().describe("Absolute path. Defaults to the current directory."),
+          key: tool.schema.string().min(1).max(128).optional().describe(keyGuidance),
+          timeout_ms: tool.schema.number().int().min(100).max(86_400_000).optional().describe(timeoutGuidance),
         },
         execute: async ({ argv, cwd, key, timeout_ms }, context) => {
           const owner = await binding(context);
@@ -187,22 +189,26 @@ async function createHooks(context: Parameters<PluginModule["server"]>[0]): Retu
           const registration = await store.register({ argv: argv as [string, ...string[]], cwd: effectiveCwd, ...(key === undefined ? {} : { key }), ...(timeout_ms === undefined ? {} : { timeoutMs: timeout_ms }) });
           const result = await store.bind(registration.id, owner);
           if (result.lateRun) await startRun(result.lateRun);
-          return JSON.stringify({ argv: result.registration.argv, registration_id: registration.id, state: result.registration.state });
+          return JSON.stringify(registrationResult(result.registration));
         },
       }),
       atexit_cancel: tool({
-        description: "Cancel the returned registration ID without running its fallback. Before choosing this call, obtain a completed result proving that exact target is released or was never created. Sibling calls cannot supply this prerequisite; await and check cleanup inside orchestration or use a later response. Signal delivery, a closed port for a PID, and hidden inspection errors are not proof. Cleanup success counts only when every successful path guarantees release. Batch with remaining independent work, including other cleanup; standalone is valid when none remains. Claimed or running commands cannot be cancelled.",
-        args: { registration_id: tool.schema.string().uuid() },
-        execute: async ({ registration_id }, context) => withBookkeeping(async () => { await owned(registration_id, context); await binding(context, true); return JSON.stringify(await store.cancel(registration_id)); }),
+        description: cancelGuidance + " For a PID, verify exit. Signal delivery or a closed port is insufficient.",
+        args: { registration_id: registrationId },
+        execute: async ({ registration_id }, context) => withBookkeeping(async () => {
+          await owned(registration_id, context);
+          await binding(context, true);
+          return JSON.stringify(cancellationResult(await store.cancel(registration_id)));
+        }),
       }),
       atexit_list: tool({
-        description: "Inspect atexit registrations by IDs previously returned to this session. Avoid spending a model turn only on registry bookkeeping when independent task work is ready.",
-        args: { registration_ids: tool.schema.array(tool.schema.string().uuid()).min(1).max(100) },
-        execute: async ({ registration_ids }, context) => withBookkeeping(async () => {
+        description: listGuidance,
+        args: { registration_ids: tool.schema.array(registrationId).min(1).max(100), details: tool.schema.boolean().optional() },
+        execute: async ({ registration_ids, details }, context) => withBookkeeping(async () => {
           const registrations = await Promise.all(registration_ids.map(id => owned(id, context)));
           // Resumed sessions can use existing IDs without registering anything new; disposal still needs to track them.
           await binding(context, true);
-          return JSON.stringify({ registrations });
+          return JSON.stringify(listResult(registrations, details));
         }),
       }),
     },

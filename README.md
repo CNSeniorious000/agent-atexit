@@ -7,9 +7,11 @@
 
 ## Tools
 
-- `atexit_register({ argv, cwd?, key?, timeout_ms? })` registers one command without invoking a shell. A newer pending command with the same `key` replaces the older one in that session.
-- `atexit_cancel({ registration_id })` cancels a provisional or pending command.
-- `atexit_list({ registration_ids })` inspects only the capability IDs supplied by the caller, preventing cross-session enumeration.
+- `atexit_register({ argv, cwd?, key?, timeout_ms? })` returns `{ registration_id, state }`. MCP returns `provisional` before the host hook binds the command. Native adapters bind before returning.
+- `atexit_cancel({ registration_id })` returns `{ cancelled, state }` without running the command. Repeating a successful cancellation returns `{ cancelled: false, state: "cancelled" }`.
+- `atexit_list({ registration_ids, details? })` returns `{ registrations: [{ registration_id, state }] }` for the supplied IDs. Pass `details: true` to include `argv`, `timeout_ms` and any `cwd` or `key`.
+
+Pass the executable and literal arguments in `argv`. No shell is invoked. An optional `key` replaces pending cleanup with that key in the same session. The timeout defaults to 30 seconds.
 
 The core persists registrations before returning success, binds them to the host's real session identity, atomically claims them at exit, and writes one log per command. Claimed runs carry a durable run lock: after a crash, the project prefers a missed cleanup over executing an arbitrary command twice.
 
