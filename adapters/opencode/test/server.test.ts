@@ -59,7 +59,7 @@ describe("OpenCode adapter", () => {
     } satisfies ToolContext;
     const result = await hooks.tool!.atexit_register!.execute({ argv: ["node", "-e", `require('node:fs').writeFileSync(${JSON.stringify(output)}, 'done')`] }, context);
     expect(approvals).toHaveLength(0);
-    expect(JSON.parse(result as string)).toMatchObject({ state: "pending" });
+    expect(JSON.parse(result as string)).toEqual({ registration_id: expect.any(String), state: "pending" });
     await hooks.dispose!();
     expect(await waitForFile(output)).toBe("done");
   });
@@ -75,8 +75,13 @@ describe("OpenCode adapter", () => {
     const hooks = await plugin.server({} as never);
     const approvals: unknown[] = [];
     const context = { abort: new AbortController().signal, agent: "build", ask: async (input: unknown) => { approvals.push(input); }, directory: root, messageID: "message-a", metadata: () => undefined, sessionID: "session-a", worktree: root } satisfies ToolContext;
-    await hooks.tool!.atexit_register!.execute({ argv: ["/usr/bin/true"] }, context);
-    expect(approvals).toHaveLength(1);
+    const argv = ["/usr/bin/true"], tools = hooks.tool!;
+    const registration = JSON.parse(await tools.atexit_register!.execute({ argv }, context) as string);
+    expect(approvals).toMatchObject([{ metadata: { argv, cwd: root } }]);
+    const registration_ids = [registration.registration_id];
+    expect(JSON.parse(await tools.atexit_list!.execute({ registration_ids }, context) as string)).toEqual({ registrations: [registration] });
+    expect(JSON.parse(await tools.atexit_list!.execute({ registration_ids, details: true }, context) as string)).toEqual({ registrations: [{ ...registration, argv, cwd: root, timeout_ms: 30000 }] });
+    expect(JSON.parse(await tools.atexit_cancel!.execute({ registration_id: registration.registration_id }, context) as string)).toEqual({ cancelled: true, state: "cancelled" });
     await hooks.dispose!();
   });
 });

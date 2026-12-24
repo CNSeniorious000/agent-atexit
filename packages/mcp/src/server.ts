@@ -1,7 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { ActionStore, resolveStateRoot } from "@agent-atexit/core";
-import { cancelGuidance, registerGuidance, resourceExamples } from "@agent-atexit/core/guidance";
+import { cancellationResult, listResult, registrationResult } from "@agent-atexit/core/results";
+import { argvGuidance, cancelGuidance, keyGuidance, listGuidance, registerGuidance, registrationIdMeta, resourceExamples, timeoutGuidance } from "@agent-atexit/core/guidance";
 import { z } from "zod";
 import { cleanupInstruction, codexCleanupInstruction, hermesCleanupInstruction, claudeCleanupInstruction } from "./instructions";
 
@@ -10,49 +11,45 @@ const claude = !codex && !hermes && process.argv.includes("--claude");
 const stateRoot = resolveStateRoot();
 const store = new ActionStore(stateRoot);
 const server = new McpServer({ name: "agent-atexit", version: "0.2.7" }, { instructions: codex ? codexCleanupInstruction : hermes ? hermesCleanupInstruction : claude ? claudeCleanupInstruction : cleanupInstruction });
-const registrationId = z.string().uuid().describe("Registration ID returned by atexit_register.");
+const registrationId = z.uuid().meta(registrationIdMeta);
+
+function toolResult(value: Record<string, unknown>) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(value) }], structuredContent: value };
+}
 
 server.registerTool("atexit_register", {
   annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true, readOnlyHint: false },
-  description: claude ? `Register cleanup argv for each acquired temporary resource—${resourceExamples}—in the first response after its target is known. Batch with ready resource use, inspection, or other substantive work; planning updates do not count. Preregistration needs a known target and absence-tolerant cleanup. argv runs without a shell.` : registerGuidance + (codex ? "Use an executable verified in the cleanup environment; argv runs directly, without a shell." : "argv executes directly, without a shell."),
+  description: registerGuidance + " The host binds provisional registrations after this call." + (codex ? " Use a verified executable." : claude ? ` Cover temporary resources such as ${resourceExamples}.` : ""),
   inputSchema: {
-    argv: z.array(z.string()).min(1).describe("Executable followed by literal arguments. Shell syntax such as pipes and redirects is not interpreted."),
-    cwd: z.string().optional().describe("Absolute working directory. Defaults to the session cwd supplied by the lifecycle hook."),
-    key: z.string().min(1).max(128).optional().describe("Optional replacement key. A newer pending command with the same key supersedes the older one in this session."),
-    timeout_ms: z.number().int().min(100).max(86_400_000).optional().describe("Command timeout in milliseconds. Defaults to 30000."),
+    argv: z.array(z.string()).min(1).describe(argvGuidance),
+    cwd: z.string().optional().describe("Absolute path. Defaults to the session cwd."),
+    key: z.string().min(1).max(128).optional().describe(keyGuidance),
+    timeout_ms: z.number().int().min(100).max(86_400_000).optional().describe(timeoutGuidance),
   },
   _meta: { "anthropic/alwaysLoad": true },
 }, async ({ argv, cwd, key, timeout_ms }) => {
   if (!argv[0]) throw new Error("Executable must not be empty.");
   const literalArgv = argv as [string, ...string[]];
   const registration = await store.register({ argv: literalArgv, ...(cwd === undefined ? {} : { cwd }), ...(key === undefined ? {} : { key }), ...(timeout_ms === undefined ? {} : { timeoutMs: timeout_ms }) });
-  const result = { argv: registration.argv, registration_id: registration.id, state: registration.state };
-  return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+  return toolResult(registrationResult(registration));
 });
 
 server.registerTool("atexit_cancel", {
   annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false, readOnlyHint: false },
-  description: codex
-    ? "Remove a fallback without executing it. Cancel only after verifying release of the exact resource identified by this registration's argv; a related resource's state or a stop acknowledgment is insufficient. Failed checks are inconclusive. Sequence cleanup, verification and cancellation within one orchestration when possible. Combine eligible cancellation with ready independent work; standalone is fine when none remains. Creation confirmed to have left no resource also permits cancellation. Claimed or running commands cannot be cancelled."
-    : claude ? "Cancel without running the fallback after returned proof of its target\u2019s release. Successful cleanup with a release guarantee suffices; a signal or request acknowledgment alone does not. Error-masked checks do not prove release. Use the first eligible batch with independent work, never alongside cleanup or verification it depends on. Within one orchestration, await and check the proof. Confirmed noncreation qualifies. Claimed or running commands cannot be cancelled."
-    : cancelGuidance,
+  description: cancelGuidance + (codex ? " A stop acknowledgment or failed check is inconclusive." : " A successful cleanup that guarantees release suffices."),
   inputSchema: { registration_id: registrationId },
   _meta: { "anthropic/alwaysLoad": true },
 }, async ({ registration_id }) => {
-  const result = await store.cancel(registration_id);
-  const value = { cancelled: result.cancelled, registration_id, state: result.registration.state };
-  return { content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value };
+  return toolResult(cancellationResult(await store.cancel(registration_id)));
 });
 
 server.registerTool("atexit_list", {
   annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false, readOnlyHint: true },
-  description: "Inspect atexit registrations by IDs previously returned to this session. Requiring IDs prevents one session from enumerating another session's commands.",
-  inputSchema: { registration_ids: z.array(registrationId).min(1).max(100) },
+  description: listGuidance,
+  inputSchema: { registration_ids: z.array(registrationId).min(1).max(100), details: z.boolean().optional() },
   _meta: { "anthropic/alwaysLoad": true },
-}, async ({ registration_ids }) => {
-  const registrations = await store.list(registration_ids);
-  const value = { registrations: registrations.map(({ id, argv, cwd, key, state, timeoutMs }) => ({ argv, cwd: cwd ?? null, key: key ?? null, registration_id: id, state, timeout_ms: timeoutMs })) };
-  return { content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value };
+}, async ({ registration_ids, details }) => {
+  return toolResult(listResult(await store.list(registration_ids), details));
 });
 
 await server.connect(new StdioServerTransport());

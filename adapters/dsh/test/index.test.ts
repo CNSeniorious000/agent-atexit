@@ -83,7 +83,15 @@ describe("dsh adapter", () => {
     expect(records.map((record) => record.cwd)).toEqual([join(root, "first"), join(root, "second"), join(root, "explicit"), root]);
     expect(reads).toBe(2);
     expect(records.every((record) => record.sessionKey === sessionKey("dsh", "directory-session") && record.host === "dsh")).toBe(true);
-    for (const registration_id of ids) await tools.get("atexit_cancel").execute({ registration_id });
+    const list = tools.get("atexit_list");
+    expect(first).toEqual({ registration_id: ids[0], state: "pending" });
+    expect(tools.get("atexit_register").output.render({}, first)).toEqual([{ type: "text", text: JSON.stringify(first) }]);
+    expect(await list.execute({ registration_ids: [ids[0]] })).toEqual({ registrations: [first] });
+    const details = { registration_ids: [ids[0]], details: true };
+    expect(await list.execute(details, { agent })).toEqual({ registrations: [{ ...first, argv: ["true"], cwd: join(root, "first"), timeout_ms: 30000 }] });
+    await expect(list.execute(details, { agent: { session: { id: "other" } } })).rejects.toThrow("does not belong");
+    await expect(list.execute(details, {})).rejects.toThrow("owning agent");
+    for (const registration_id of ids) expect(await tools.get("atexit_cancel").execute({ registration_id })).toEqual({ cancelled: true, state: "cancelled" });
   });
 
   test("defaults to no approval, binds to the agent, and drains through one disposer", async () => {
