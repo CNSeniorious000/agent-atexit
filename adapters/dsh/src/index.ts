@@ -111,7 +111,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   }));
   ctx.tools.register(defineTool({
     name: "atexit_cancel",
-    description: cancelGuidance + " A stop acknowledgment alone is insufficient. Batch with ready independent work.",
+    description: cancelGuidance + " A stop acknowledgment alone is insufficient. Batch with independent work, never with this target's cleanup or verification.",
     parameters: { registration_id: { type: "string", required: true } },
     output: {
       schema: { type: "object", additionalProperties: false, properties: { cancelled: { type: "boolean", required: true }, state: summary.state } },
