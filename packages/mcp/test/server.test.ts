@@ -60,6 +60,8 @@ describe("agent-atexit MCP server", () => {
       const idSchema = tools.tools.find(tool => tool.name === "atexit_cancel")!.inputSchema.properties!.registration_id;
       expect(idSchema).toMatchObject({ type: "string", format: "uuid" });
       expect(idSchema).not.toHaveProperty("pattern");
+      const listIds = tools.tools.find(tool => tool.name === "atexit_list")!.inputSchema.properties!.registration_ids;
+      expect(listIds).toHaveProperty("items", idSchema);
       expect((await client.callTool({ name: "atexit_cancel", arguments: { registration_id: "invalid" } })).isError).toBe(true);
       expect((await client.callTool({ name: "atexit_list", arguments: { registration_ids: ["invalid"] } })).isError).toBe(true);
       const call = async (name: string, args: Record<string, unknown>) => {
