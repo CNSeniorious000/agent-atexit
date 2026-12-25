@@ -1,6 +1,6 @@
 {
   "name": "@agent-atexit/opencode",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "description": "Run registered commands when an OpenCode instance exits.",
   "type": "module",
   "exports": {
