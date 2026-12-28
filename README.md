@@ -67,7 +67,7 @@ Review and trust the bundled hooks with `/hooks`; Codex intentionally does not t
 Inside Kimi Code, install the release ZIP and reload:
 
 ```text
-/plugins install https://github.com/CNSeniorious000/agent-atexit/releases/download/v0.3.0/agent-atexit-kimi.zip
+/plugins install https://github.com/CNSeniorious000/agent-atexit/releases/download/v0.3.1/agent-atexit-kimi.zip
 /reload
 ```
 
@@ -78,7 +78,7 @@ Kimi installs plugins per user. The adapter stores state under `$KIMI_CODE_HOME/
 OpenCode v2 can install the [adapter from npm](https://www.npmjs.com/package/@agent-atexit/opencode).
 
 ```bash
-opencode plugin add @agent-atexit/opencode@0.3.0
+opencode plugin add @agent-atexit/opencode@0.3.1
 ```
 
 For local development, build the adapter and add its `dist` directory to the `plugins` array in `~/.config/opencode/opencode.json`.
@@ -111,14 +111,14 @@ Registration is immediate by default. Set `AGENT_ATEXIT_ASK=1` to ask through Op
 Install the [dsh adapter](https://www.npmjs.com/package/@agent-atexit/dsh) from npm separately for each profile. This example uses the web profile.
 
 ```bash
-dsh plugin --profile web add @agent-atexit/dsh@0.3.0
+dsh plugin --profile web add @agent-atexit/dsh@0.3.1
 ```
 
 To install a local build instead, run these commands from the repository root.
 
 ```bash
 bun run pack:npm
-dsh plugin --profile web add ./artifacts/agent-atexit-dsh-0.3.0.tgz
+dsh plugin --profile web add ./artifacts/agent-atexit-dsh-0.3.1.tgz
 ```
 
 Restart the profile after installing, updating, or removing the plugin.
