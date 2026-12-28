@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent Atexit",
+    "description": "Register cleanup commands to stop temporary servers or remove scratch files when a session is archived or disposed."
+  }
+}

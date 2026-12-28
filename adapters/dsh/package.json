@@ -1,12 +1,16 @@
 {
   "name": "@agent-atexit/dsh",
   "version": "0.3.0",
-  "description": "Run registered commands when a DeepSeek Harness agent exits.",
+  "description": "DeepSeek Harness (DSH) plugin that runs cleanup commands when a session is archived or disposed.",
+  "keywords": ["dsh-plugin", "deepseek-harness", "dsh", "cordis-plugin", "agent-atexit", "atexit", "cleanup"],
+  "author": "CNSeniorious000",
+  "homepage": "https://github.com/CNSeniorious000/agent-atexit/tree/main/adapters/dsh#readme",
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./locale/*.json": "./locale/*.json"
   },
-  "files": ["dist", "cordis.patch.yml"],
+  "files": ["dist", "locale", "cordis.patch.yml"],
   "publishConfig": { "access": "public" },
   "engines": {
     "node": ">=18"

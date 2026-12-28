@@ -1,12 +1,25 @@
 # @agent-atexit/opencode
 
-OpenCode adapter for [agent-atexit](https://github.com/CNSeniorious000/agent-atexit). It exposes native register, list, and cancel tools and drains the deferred command stack when the OpenCode plugin instance is disposed.
+Let [OpenCode](https://opencode.ai) agents register cleanup commands for temporary servers, scratch directories and other resources. Pending commands run in reverse order when OpenCode permanently deletes the session or unloads the project instance. Closing a client can leave the server running.
 
-## Native versions
+## Install
 
-The same package supports OpenCode v1 (1.18.27+) and native v2 (verified on 2.1.4). The `/server` export provides both lifecycle interfaces. For a local build, v1 loads `dist/server.js` through `plugin`, while v2 loads the `dist` directory through `plugins`. Both expose register/list/cancel tools, optional permission checks, and cleanup on instance disposal or permanent session deletion. V2 injects cleanup guidance into the system context; the legacy message timing and shell-result enrichments remain v1-only.
+For OpenCode v2, run
 
-V2 resolves a path entry literally: the configured directory must contain `server.js` or `index.js` at its top level, and the package `exports` map is ignored. Pointing `plugins` at the package root therefore loads no tools and logs no warning, so set `adapters/opencode/dist` in `~/.config/opencode/opencode.json` and verify with `opencode plugin list`. Reload or restart OpenCode to reread the config, then start a new session: existing sessions keep the tool schema they were created with.
+```bash
+opencode plugin add @agent-atexit/opencode@0.3.0
+```
+
+Restart OpenCode, check `opencode plugin list` for `agent-atexit.opencode`, then open a new session to pick up the tools. For OpenCode v1 (1.18.27+) or a local build, follow the [checkout instructions](https://github.com/CNSeniorious000/agent-atexit#opencode).
+
+## Use
+
+Ask the agent to call `atexit_register` as soon as it creates a temporary resource. Use `atexit_list` to inspect pending commands. Once the agent verifies that it has cleaned up a resource, it can call `atexit_cancel` with the returned `registration_id`.
+
+Commands run as your OS user without a second prompt. Set `AGENT_ATEXIT_ASK=1` before starting OpenCode to request approval at registration time. Forced shutdown can skip cleanup. See [lifecycle details](https://github.com/CNSeniorious000/agent-atexit/blob/main/docs/lifecycle.md#opencode) and [security notes](https://github.com/CNSeniorious000/agent-atexit/blob/main/SECURITY.md).
+
+<details>
+<summary>OpenCode v1 compatibility and troubleshooting</summary>
 
 A raw SIGTERM of v1 `opencode serve` does not reliably invoke plugin disposal. Embedders must dispose the instance through the native API (or delete the session) before terminating the server. Hard termination is not a cleanup guarantee.
 
@@ -22,8 +35,8 @@ The adapter repeats its cleanup guidance beside each assistant message's last fi
 
 Source-based hints point out potentially hidden verification errors and piped stdio in detached launchers. These advisory matches inspect tool arguments, not results: they can miss unsupported syntax or flag unrelated code. They do not prove resource state, block actions, or change tool execution. Models must still establish target-specific release before cancelling cleanup.
 
-See the repository README for installation, security, and lifecycle limitations.
-
-## Host retry behavior
+### Host retry behavior
 
 OpenCode 1.18.31 can retry the original model input after a stream failure even when tools have already run. The retry omits those results and can cause duplicate acquisition; adapter guidance cannot supply a result the host has not sent. The host's cleanup grace can also leave interrupted tools with an unknown outcome; do not assume their side effects were undone. The adapter does not change this host behavior. Experiments with local host fixes are separate from validation on an unmodified OpenCode installation.
+
+</details>
