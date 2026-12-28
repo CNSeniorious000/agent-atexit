@@ -1,0 +1,65 @@
+name: Sign npm adapters
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - run: bun run artifacts
+      - name: Match both tarballs to the GitHub release
+        working-directory: artifacts
+        run: |
+          version=$(node -p "require('../package.json').version")
+          curl -fsSL "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$version/SHA256SUMS" -o SHA256SUMS
+          for adapter in dsh opencode; do
+            file="agent-atexit-$adapter-$version.tgz"
+            digest=$(sha256sum "$file")
+            test "$(awk -v file="$file" '$2 == file' SHA256SUMS)" = "$digest" || { echo "Checksum mismatch for $file" >&2; exit 1; }
+          done
+      # npm requires an existing package for trusted publishing. Sign in CI so the
+      # first publish can use --provenance-file without storing npm credentials here.
+      - name: Sign and verify npm provenance
+        working-directory: artifacts
+        run: |
+          # Pin npm because its provenance helper is internal.
+          npm install -g --ignore-scripts npm@11.21.3
+          node --input-type=module - "$(npm root -g)/npm/package.json" <<'JS'
+          import { createHash } from "node:crypto";
+          import { readFile, writeFile } from "node:fs/promises";
+          import { createRequire } from "node:module";
+
+          const npm = createRequire(process.argv[2]);
+          const npa = npm("npm-package-arg");
+          const { generateProvenance, verifyProvenance } = npm("libnpmpublish/lib/provenance.js");
+          for (const adapter of ["dsh", "opencode"]) {
+            const { name, version } = JSON.parse(await readFile(`../adapters/${adapter}/package.json`));
+            const file = `agent-atexit-${adapter}-${version}.tgz`;
+            const sha512 = createHash("sha512").update(await readFile(file)).digest("hex");
+            const subject = { name: npa.toPurl(npa.resolve(name, version)), digest: { sha512 } };
+            const bundle = await generateProvenance([subject], {});
+            await writeFile(`${file}.sigstore`, JSON.stringify(bundle));
+            await verifyProvenance(subject, `${file}.sigstore`);
+          }
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-provenance-${{ github.run_attempt }}
+          path: artifacts/*.tgz.sigstore
+          if-no-files-found: error
