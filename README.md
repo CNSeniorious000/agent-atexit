@@ -75,7 +75,13 @@ Kimi installs plugins per user. The adapter stores state under `$KIMI_CODE_HOME/
 
 ### OpenCode
 
-Native v2 loads plugins from the `plugins` array in the user config file, `~/.config/opencode/opencode.json`. Build the adapter, then point the entry at the emitted directory:
+OpenCode v2 can install the [adapter from npm](https://www.npmjs.com/package/@agent-atexit/opencode).
+
+```bash
+opencode plugin add @agent-atexit/opencode@0.3.0
+```
+
+For local development, build the adapter and add its `dist` directory to the `plugins` array in `~/.config/opencode/opencode.json`.
 
 ```bash
 bun run build
@@ -88,7 +94,9 @@ bun run build
 }
 ```
 
-Use an absolute path: the config file lives outside the checkout. The entry must name a directory that contains `server.js` or `index.js` directly; native v2 does not read the package `exports` map, so `adapters/opencode` instead of `adapters/opencode/dist` loads nothing and reports nothing. Reload or restart OpenCode so it rereads the config, confirm the loaded source with `opencode plugin list`, then start a new session, because an existing session keeps the tool schema it was created with.
+Use an absolute path because the config file lives outside the checkout. For local directories, OpenCode v2 looks for `server.js` or `index.js` directly and ignores the package `exports` map. Pointing it at `adapters/opencode` silently skips the plugin.
+
+Restart OpenCode and run `opencode plugin list` to confirm that the adapter loaded. Start a new session to pick up the tools.
 
 OpenCode v1 (1.18.27+) still takes the checkout path through its own CLI:
 
@@ -96,18 +104,24 @@ OpenCode v1 (1.18.27+) still takes the checkout path through its own CLI:
 opencode plugin ./adapters/opencode -g
 ```
 
-The npm package is built but will not be published before explicit registry authorization. After publication, `opencode plugin add @agent-atexit/opencode@0.3.0` installs it from the registry. Registration is immediate by default; set `AGENT_ATEXIT_ASK=1` to ask through OpenCode's permission system before each registration.
+Registration is immediate by default. Set `AGENT_ATEXIT_ASK=1` to ask through OpenCode's permission system before each registration.
 
 ### dsh
 
-Build the tarball, then install it separately into every desired profile:
+Install the [dsh adapter](https://www.npmjs.com/package/@agent-atexit/dsh) from npm separately for each profile. This example uses the web profile.
+
+```bash
+dsh plugin --profile web add @agent-atexit/dsh@0.3.0
+```
+
+To install a local build instead, run these commands from the repository root.
 
 ```bash
 bun run pack:npm
 dsh plugin --profile web add ./artifacts/agent-atexit-dsh-0.3.0.tgz
 ```
 
-After registry publication, the stable form will be `dsh plugin --profile web add @agent-atexit/dsh`. Restart the profile after add, update, or remove.
+Restart the profile after installing, updating, or removing the plugin.
 
 Registration is immediate by default. To require approval for every `atexit_register`, add this override to the profile's `cordis.patch.yml`:
 
