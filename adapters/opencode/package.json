@@ -1,7 +1,10 @@
 {
   "name": "@agent-atexit/opencode",
-  "version": "0.3.0",
-  "description": "Run registered commands when an OpenCode instance exits.",
+  "version": "0.3.1",
+  "description": "OpenCode plugin that runs cleanup commands when a session is permanently deleted or the project instance unloads.",
+  "keywords": ["opencode-plugin", "opencode", "coding-agent", "agent-atexit", "atexit", "cleanup"],
+  "author": "CNSeniorious000",
+  "homepage": "https://github.com/CNSeniorious000/agent-atexit/tree/main/adapters/opencode#readme",
   "type": "module",
   "exports": {
     "./server": "./dist/server.js"
