@@ -30,7 +30,8 @@ jobs:
           curl -fsSL "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$version/SHA256SUMS" -o SHA256SUMS
           for adapter in dsh opencode; do
             file="agent-atexit-$adapter-$version.tgz"
-            sha256sum --check --strict <(awk -v file="$file" '$2 == file' SHA256SUMS)
+            digest=$(sha256sum "$file")
+            test "$(awk -v file="$file" '$2 == file' SHA256SUMS)" = "$digest" || { echo "Checksum mismatch for $file" >&2; exit 1; }
           done
       # npm requires an existing package for trusted publishing. Sign in CI so the
       # first publish can use --provenance-file without storing npm credentials here.
@@ -59,6 +60,6 @@ jobs:
           JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: npm-provenance
+          name: npm-provenance-${{ github.run_attempt }}
           path: artifacts/*.tgz.sigstore
           if-no-files-found: error
