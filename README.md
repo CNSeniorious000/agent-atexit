@@ -111,7 +111,7 @@ Registration is immediate by default. Set `AGENT_ATEXIT_ASK=1` to ask through Op
 Install the [dsh adapter](https://www.npmjs.com/package/@agent-atexit/dsh) from npm separately for each profile. This example uses the web profile.
 
 ```bash
-dsh plugin --profile web add @agent-atexit/dsh
+dsh plugin --profile web add @agent-atexit/dsh@0.3.0
 ```
 
 To install a local build instead, run these commands from the repository root.
