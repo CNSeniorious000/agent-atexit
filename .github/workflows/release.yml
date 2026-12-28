@@ -4,12 +4,15 @@ on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      checksums: ${{ steps.checksums.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -26,7 +29,11 @@ jobs:
       - run: git diff --exit-code -- plugins/atexit/dist
       - run: bun run artifacts
       - name: Create checksums
-        run: cd artifacts && sha256sum agent-atexit-kimi.zip agent-atexit-opencode-*.tgz agent-atexit-dsh-*.tgz > SHA256SUMS
+        id: checksums
+        working-directory: artifacts
+        run: |
+          sha256sum agent-atexit-kimi.zip agent-atexit-opencode-*.tgz agent-atexit-dsh-*.tgz > SHA256SUMS
+          echo "digest=$(sha256sum SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -36,3 +43,43 @@ jobs:
             artifacts/agent-atexit-opencode-*.tgz
             artifacts/agent-atexit-dsh-*.tgz
             artifacts/SHA256SUMS
+
+  publish:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Verify the release assets against this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKSUMS: ${{ needs.release.outputs.checksums }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern 'agent-atexit-*' --pattern SHA256SUMS
+          echo "$CHECKSUMS  SHA256SUMS" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+      - name: Publish npm adapters with provenance
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for adapter in dsh opencode; do
+            file="agent-atexit-$adapter-$version.tgz"
+            # A retry after a partial publish may skip only byte-identical packages.
+            status=$(curl -sS --retry 3 -o metadata.json -w '%{http_code}' "https://registry.npmjs.org/@agent-atexit%2f$adapter/$version")
+            case "$status" in
+              404) npm publish "./$file" --access public --ignore-scripts --provenance ;;
+              200)
+                integrity="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+                test "$(jq -er '.dist.integrity' metadata.json)" = "$integrity" || { echo "Integrity mismatch for $file" >&2; exit 1; }
+                echo "$file is already published"
+                ;;
+              *) echo "npm registry returned HTTP $status for $file" >&2; exit 1 ;;
+            esac
+          done
