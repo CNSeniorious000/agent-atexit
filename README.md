@@ -157,7 +157,9 @@ See [docs/lifecycle.md](docs/lifecycle.md) for the state machine and exact host 
 
 Keep workspace versions, plugin manifests, the lockfile and README install commands in sync. Run `bun run check`, `bun run artifacts` and `bun run release:check vX.Y.Z` before tagging the merged commit.
 
-Pushing a matching `vX.Y.Z` tag creates a GitHub Release and publishes the same two verified tarballs to npm with provenance. Prerelease tags only create a GitHub prerelease. Both npm packages must trust `CNSeniorious000/agent-atexit` and the `release.yml` workflow for direct publishing. After a partial publish, rerun the failed job. It checks the integrity of any version already on npm before skipping it.
+Tag a commit on `main` with `v` followed by the exact package version, including any prerelease suffix. A version like `0.3.1-rc.1` requires the tag `v0.3.1-rc.1` and produces only a GitHub prerelease. A stable tag creates a GitHub Release and publishes the same two verified tarballs to npm with provenance.
+
+Both npm packages must trust `CNSeniorious000/agent-atexit` and the `release.yml` workflow for direct publishing. After a partial publish, rerun the failed job. It checks the integrity of any version already on npm before skipping it.
 
 ## License
 
