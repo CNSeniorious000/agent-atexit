@@ -8,6 +8,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
+    "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
   "files": ["dist", "locale", "cordis.patch.yml"],
