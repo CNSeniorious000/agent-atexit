@@ -1,6 +1,7 @@
 import { watch } from "node:fs";
 import { cp, mkdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
+import { peerDependencies as dshPeers } from "../adapters/dsh/package.json";
 
 const root = resolve(import.meta.dirname, "..");
 const portableDist = resolve(root, "plugins/atexit/dist");
@@ -22,7 +23,7 @@ async function rebuild(): Promise<void> {
     bundle("packages/mcp/src/worker.ts", "worker.mjs", portableDist),
     bundle("adapters/opencode/src/server.ts", "server.js", opencodeDist),
     bundle("adapters/opencode/src/worker.ts", "worker.js", opencodeDist),
-    bundle("adapters/dsh/src/index.ts", "index.js", dshDist, ["@deepseek-ai/cordis", "@deepseek-ai/dsh-agent", "@deepseek-ai/dsh-sandbox", "@deepseek-ai/dsh-tools", "@deepseek-ai/schemastery"]),
+    bundle("adapters/dsh/src/index.ts", "index.js", dshDist, Object.keys(dshPeers)),
     bundle("adapters/dsh/src/worker.ts", "worker.js", dshDist),
   ]);
   await cp(portableDist, kimiDist, { force: true, recursive: true });
