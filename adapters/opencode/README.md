@@ -7,7 +7,7 @@ Let [OpenCode](https://opencode.ai) agents register cleanup commands for tempora
 For OpenCode v2, run
 
 ```bash
-opencode plugin add @agent-atexit/opencode@0.3.1
+opencode plugin add @agent-atexit/opencode@0.3.2
 ```
 
 Restart OpenCode, check `opencode plugin list` for `agent-atexit.opencode`, then open a new session to pick up the tools. For OpenCode v1 (1.18.27+) or a local build, follow the [checkout instructions](https://github.com/CNSeniorious000/agent-atexit#opencode).
