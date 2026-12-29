@@ -14,7 +14,9 @@ dsh plugin --profile web add @agent-atexit/dsh@0.3.1
 
 Ask the agent to register a fallback with `atexit_register` as soon as it creates a temporary resource. Use `atexit_list` to see pending commands. After the agent cleans up the resource and verifies success, it can call `atexit_cancel` with the returned `registration_id`.
 
-Commands run as your OS user without a second prompt. To require approval at registration time, add this override to the profile's `cordis.patch.yml` and restart the profile.
+Cleanup runs as your OS user outside the sandbox, without a second prompt. The source build checks DSH's sandbox policy on each registration. In `read-only` and `workspace-write`, DSH shows the exact `argv` and working directory for approval. Rejection, cancellation or missing approval leaves the command unregistered.
+
+To require approval even in full access, or to enable approval on npm version `0.3.1`, add this override to the profile's `cordis.patch.yml` and restart the profile. With `approval: never`, DSH automatically rejects these requests.
 
 ```yaml
 - id: atexit

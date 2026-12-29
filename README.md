@@ -3,7 +3,7 @@
 `agent-atexit` gives coding agents a small, explicit cleanup registry. An agent can register literal `argv` commands during a session, inspect or cancel them by capability ID, and have pending commands launched when the host's supported exit lifecycle fires.
 
 > [!WARNING]
-> Registering a command authorizes delayed execution with your user account's permissions. The adapters do not add an approval prompt by default; host permission policy still applies.
+> Registering a command authorizes delayed execution with your user account's permissions. Host permissions apply at registration. Cleanup runs without a second prompt.
 
 ## Tools
 
@@ -123,7 +123,9 @@ dsh plugin --profile web add ./artifacts/agent-atexit-dsh-0.3.1.tgz
 
 Restart the profile after installing, updating, or removing the plugin.
 
-Registration is immediate by default. To require approval for every `atexit_register`, add this override to the profile's `cordis.patch.yml`:
+The local build checks the session's dsh sandbox policy on every `atexit_register`. In `read-only` and `workspace-write`, dsh asks for approval to run the displayed `argv` in the displayed `cwd` outside the sandbox. A denied or unanswered request leaves existing registrations intact. Full-access sessions follow the host's tool policy without an extra prompt.
+
+To require approval even in full access, or to enable approval on npm version `0.3.1`, add this override to the profile's `cordis.patch.yml` and restart the profile. With `approval: never`, dsh automatically rejects these requests.
 
 ```yaml
 - id: atexit

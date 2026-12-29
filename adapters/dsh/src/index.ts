@@ -2,6 +2,9 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { Context } from "@deepseek-ai/cordis";
 import type { Agent } from "@deepseek-ai/dsh-agent";
+import { approveEscalation } from "@deepseek-ai/dsh-sandbox";
+import type {} from "@deepseek-ai/dsh-sandbox-policy";
+import type {} from "@deepseek-ai/dsh-user-approval";
 import z from "@deepseek-ai/schemastery";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { ActionStore, executeRun, resolveStateRoot, sessionKey, type RunRecord, type SessionBinding } from "../../../packages/core/src/index.ts";
@@ -11,7 +14,7 @@ import { argvGuidance, cancelGuidance, keyGuidance, listGuidance, registerGuidan
 export const name = "atexit";
 export const inject = ["tools"];
 export interface Config { ask?: boolean }
-export const Config = z.object({ ask: z.boolean().default(false).description("Ask for host approval before registering each deferred command.") });
+export const Config = z.object({ ask: z.boolean().default(false).description("Require approval for each registration even in full-access sessions.") });
 
 interface WorkspaceDomainChange {
   domain?: unknown;
@@ -83,7 +86,6 @@ export function apply(ctx: Context, config: Config = {}): void {
       sessions.delete(id);
     }
   }, { global: true });
-  ctx.on("tools/pre-execute", (exec, next) => config.ask && exec.name === "atexit_register" ? Promise.resolve({ kind: "ask", reason: "Authorize this exact argv command to execute later when the current agent session exits." }) : next(), { global: true });
   const summary = { registration_id: { type: "string", required: true }, state: { type: "string", required: true } } as const;
   ctx.tools.register(defineTool({
     name: "atexit_register",
@@ -100,10 +102,25 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
     async execute(args, exec) {
       if (!exec.agent) throw new Error("atexit_register requires an owning agent session");
-      const input = args as { argv: string[]; cwd?: string; key?: string; timeout_ms?: number };
+      const { argv, cwd, key, timeout_ms } = args as { argv: string[]; cwd?: string; key?: string; timeout_ms?: number };
       const binding = bindingFor(exec.agent);
-      // Ownership stays tied to the original session; each new command captures the effective directory at registration time.
-      const registration = await store.register({ argv: input.argv as [string, ...string[]], cwd: input.cwd ?? currentDirectory?.(exec.agent) ?? binding.cwd, ...(input.key === undefined ? {} : { key: input.key }), ...(input.timeout_ms === undefined ? {} : { timeoutMs: input.timeout_ms }) });
+      const command = { argv: argv.slice() as [string, ...string[]], cwd: cwd ?? currentDirectory?.(exec.agent) ?? binding.cwd };
+      // The detached worker runs outside the sandbox and outlives any temporary escalation granted to a parent call.
+      const effectiveMode = ctx.get("sandboxPolicy")?.resolve({ session: exec.agent.session }).mode;
+      if (!effectiveMode) throw new Error("atexit_register requires the dsh sandbox policy");
+      if (effectiveMode !== "danger-full-access" || config.ask) {
+        const reason = `Run this cleanup as your OS user when the session is archived or disposed: ${JSON.stringify(command)}`;
+        const request = { agent: exec.agent, toolName: "atexit_register", callId: exec.callId, signal: exec.signal };
+        const approver = ctx.get("approval");
+        if (effectiveMode !== "danger-full-access") {
+          await approveEscalation({ requestedMode: "danger-full-access", effectiveMode, subject: "command", justification: reason }, { ...request, approver });
+        } else {
+          const outcome = await approver?.request({ ...request, reason });
+          if (outcome !== "allowed-once") throw new Error(`atexit_register approval ${outcome ?? "unavailable"}`);
+        }
+      }
+      exec.signal.throwIfAborted();
+      const registration = await store.register({ ...command, ...(key === undefined ? {} : { key }), ...(timeout_ms === undefined ? {} : { timeoutMs: timeout_ms }) });
       const result = await store.bind(registration.id, binding);
       if (result.lateRun) await startRun(result.lateRun);
       return registrationResult(result.registration);
