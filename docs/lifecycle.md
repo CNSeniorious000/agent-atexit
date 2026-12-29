@@ -52,7 +52,9 @@ The native tool context supplies `sessionID`, so no MCP binding bridge is needed
 
 ### dsh
 
-The native tool context supplies an owning Agent. The adapter installs exactly one async disposer in that Agent's `ctx.effect`; individual actions are kept inside that disposer and drained serially because separate Cordis effects may complete concurrently. In profiles with the workspace domain, a durable `domain/changed` event also drains a session when its ID enters `archivedSessionIds`; `session/disposed` is an additional idempotent fallback. Registration does not add an approval prompt by default; set the plugin's `ask` config to `true` to make `tools/pre-execute` return `ask` for `atexit_register`.
+Each `atexit_register` resolves the owning session's sandbox policy. The worker runs outside the sandbox, so restricted sessions need a separate dsh `approveEscalation` grant for each command, including replacements. The request shows the literal `argv` and effective `cwd` before anything is stored. Missing policy or a failed approval returns a tool error. In `danger-full-access`, the usual host tool checks apply and `ask: true` additionally requires explicit approval.
+
+The adapter installs exactly one async disposer in the owning Agent's `ctx.effect` because separate Cordis effects may complete concurrently. It drains commands serially without asking again. In profiles with the workspace domain, a durable `domain/changed` event also drains a session when its ID enters `archivedSessionIds`. The `session/disposed` event is an additional idempotent fallback.
 
 ### Hermes
 

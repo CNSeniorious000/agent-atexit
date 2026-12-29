@@ -1,5 +1,6 @@
 import { cp, mkdir, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { peerDependencies as dshPeers } from "../adapters/dsh/package.json";
 
 const root = resolve(import.meta.dirname, "..");
 const portableDist = resolve(root, "plugins/atexit/dist");
@@ -27,7 +28,7 @@ for (const [entry, name] of [["adapters/opencode/src/server.ts", "server.js"], [
   if (!result.success) throw new AggregateError(result.logs, `failed to build ${entry}`);
 }
 await cp(resolve(root, "plugins/atexit/skills"), resolve(opencodeDist, "skills"), { recursive: true });
-for (const [entry, name, external] of [["adapters/dsh/src/index.ts", "index.js", ["@deepseek-ai/cordis", "@deepseek-ai/dsh-agent", "@deepseek-ai/dsh-tools", "@deepseek-ai/schemastery"]], ["adapters/dsh/src/worker.ts", "worker.js", []]] as const) {
+for (const [entry, name, external] of [["adapters/dsh/src/index.ts", "index.js", Object.keys(dshPeers)], ["adapters/dsh/src/worker.ts", "worker.js", []]] as const) {
   const result = await Bun.build({ entrypoints: [resolve(root, entry)], external: [...external], format: "esm", minify: true, naming: name, outdir: dshDist, packages: "bundle", target: "node" });
   if (!result.success) throw new AggregateError(result.logs, `failed to build ${entry}`);
 }
