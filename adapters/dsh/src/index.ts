@@ -7,7 +7,8 @@ import type {} from "@deepseek-ai/dsh-sandbox-policy";
 import type {} from "@deepseek-ai/dsh-user-approval";
 import z from "@deepseek-ai/schemastery";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-import { ActionStore, executeRun, resolveStateRoot, sessionKey, type RunRecord, type SessionBinding } from "../../../packages/core/src/index.ts";
+import { executeRun, resolveStateRoot, sessionKey, type RunRecord, type SessionBinding } from "../../../packages/core/src/index.ts";
+import { ActionStore, validateRegisterInput } from "../../../packages/core/src/store.ts";
 import { cancellationResult, listResult, registrationResult } from "../../../packages/core/src/results.ts";
 import { argvGuidance, cancelGuidance, keyGuidance, listGuidance, registerGuidance, resourceExamples, timeoutGuidance } from "../../../packages/core/src/guidance.ts";
 
@@ -105,6 +106,8 @@ export function apply(ctx: Context, config: Config = {}): void {
       const { argv, cwd, key, timeout_ms } = args as { argv: string[]; cwd?: string; key?: string; timeout_ms?: number };
       const binding = bindingFor(exec.agent);
       const command = { argv: argv.slice() as [string, ...string[]], cwd: cwd ?? currentDirectory?.(exec.agent) ?? binding.cwd };
+      const input = { ...command, ...(key === undefined ? {} : { key }), ...(timeout_ms === undefined ? {} : { timeoutMs: timeout_ms }) };
+      validateRegisterInput(input);
       // The detached worker runs outside the sandbox and outlives any temporary escalation granted to a parent call.
       const effectiveMode = ctx.get("sandboxPolicy")?.resolve({ session: exec.agent.session }).mode;
       if (!effectiveMode) throw new Error("atexit_register requires the dsh sandbox policy");
@@ -120,8 +123,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         }
       }
       exec.signal.throwIfAborted();
-      const registration = await store.register({ ...command, ...(key === undefined ? {} : { key }), ...(timeout_ms === undefined ? {} : { timeoutMs: timeout_ms }) });
-      const result = await store.bind(registration.id, binding);
+      const result = await store.registerAndBind(input, binding, exec.signal);
       if (result.lateRun) await startRun(result.lateRun);
       return registrationResult(result.registration);
     },

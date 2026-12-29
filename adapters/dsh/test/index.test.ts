@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -124,6 +124,9 @@ describe("dsh adapter", () => {
     const output = join(root, "executed.txt");
     const argv = ["node", "-e", `require('node:fs').writeFileSync(${JSON.stringify(output)}, 'done')`];
     const register = (callId: string, command = argv) => tools.get("atexit_register")!.execute({ argv: command, key: "cleanup" }, { agent, signal, callId, parent: { token: Symbol() } });
+    await expect(register("invalid", [])).rejects.toThrow("argv");
+    await expect(tools.get("atexit_register")!.execute({ argv, cwd: "relative" }, { agent, signal })).rejects.toThrow("absolute path");
+    expect(requests).toHaveLength(0);
     const submitted = [...argv];
     const pending = register("first", submitted);
     submitted[0] = "changed-while-awaiting-approval";
@@ -192,7 +195,28 @@ describe("dsh adapter", () => {
     expect(await new ActionStore(root).list()).toEqual([]);
   });
 
-  test("drains an archived session once across duplicate lifecycle signals", async () => {
+  test("aborting while waiting to bind keeps the previous fallback", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agent-atexit-dsh-abort-")); roots.push(root);
+    process.env.AGENT_ATEXIT_STATE_DIR = root;
+    const plugin = await import(pathToFileURL(resolve(import.meta.dirname, "../dist/index.js")).href);
+    const tools = new Map<string, any>(), controller = new AbortController(), store = new ActionStore(root);
+    plugin.apply({ get: fullAccess, inject: () => undefined, on: () => undefined, tools: { register: (tool: any) => tools.set(tool.name, tool) } });
+    const agent = { ctx: { effect: () => undefined }, session: { id: "abort", header: { cwd: root } } };
+    const register = (arg: string) => tools.get("atexit_register").execute({ argv: ["echo", arg], key: "cleanup" }, { agent, signal: controller.signal });
+    await register("first");
+    const lock = join(root, "locks", `session-${sessionKey("dsh", agent.session.id)}`);
+    await mkdir(lock);
+    const replacement = register("replacement");
+    // The second sequence ticket proves the replacement is in flight while the session lock is held.
+    await waitForFile(join(root, "sequence.json"), "2\n");
+    expect((await store.list()).map(record => record.state)).toEqual(["pending"]);
+    controller.abort(new Error("turn ended"));
+    await rm(lock, { recursive: true });
+    await expect(replacement).rejects.toThrow("turn ended");
+    expect(await store.list()).toMatchObject([{ state: "pending", argv: ["echo", "first"] }]);
+  });
+
+  test("drains an archived session once even when approval arrives after archive", async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-dsh-"));
     roots.push(root);
     process.env.AGENT_ATEXIT_STATE_DIR = root;
@@ -201,8 +225,11 @@ describe("dsh adapter", () => {
     const plugin = await import(url.href) as { apply(ctx: unknown): void };
     const tools = new Map<string, { execute(args: unknown, exec: unknown): Promise<unknown> }>();
     const listeners = new Map<string, (...args: unknown[]) => unknown>();
+    const late = Promise.withResolvers<string>();
+    let asks = 0;
+    const approval = { request: async () => ++asks === 1 ? "allowed-once" : late.promise };
     const ctx = {
-      get: fullAccess,
+      get: (name: string) => name === "sandboxPolicy" ? { resolve: () => ({ mode: "read-only" }) } : name === "approval" ? approval : undefined,
       inject: () => undefined,
       logger: { warn: () => undefined },
       on: (event: string, callback: (...args: unknown[]) => unknown) => { listeners.set(event, callback); return () => true; },
@@ -215,15 +242,22 @@ describe("dsh adapter", () => {
       session: { header: { cwd: root }, id: "session-archive" },
     };
     const output = join(root, "executed.txt");
-    await tools.get("atexit_register")!.execute({ argv: ["node", "-e", `require('node:fs').appendFileSync(${JSON.stringify(output)}, 'done')`] }, { agent, signal });
+    const register = (callId: string) => tools.get("atexit_register")!.execute({ argv: ["node", "-e", `require('node:fs').appendFileSync(${JSON.stringify(output)}, ${JSON.stringify(callId)})`] }, { agent, signal, callId });
+    await register("first");
+    const pending = register("late");
+    expect(asks).toBe(2);
     expect(await readFile(output, "utf8").catch(() => undefined)).toBeUndefined();
     const archive = { domain: "workspace", operation: "put", table: "", value: { archivedSessionIds: ["session-archive"] } };
     listeners.get("domain/changed")!(archive);
-    expect(await waitForFile(output, "done")).toBe("done");
+    expect(await waitForFile(output, "first")).toBe("first");
+    late.resolve("allowed-once");
+    await pending;
+    expect(await waitForFile(output, "firstlate")).toBe("firstlate");
     listeners.get("domain/changed")!(archive);
     listeners.get("session/disposed")!({ id: "session-archive" });
     await disposer!();
     await delay(100);
-    expect(await readFile(output, "utf8")).toBe("done");
+    expect(await readFile(output, "utf8")).toBe("firstlate");
+    expect(asks).toBe(2);
   });
 });

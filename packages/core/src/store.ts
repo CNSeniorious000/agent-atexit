@@ -21,7 +21,7 @@ interface SessionRecord {
   sessionKey: string;
 }
 
-function validateRegisterInput(input: RegisterInput): void {
+export function validateRegisterInput(input: RegisterInput): void {
   if (!Array.isArray(input.argv) || input.argv.length === 0 || input.argv[0].length === 0 || input.argv.some((part) => typeof part !== "string")) throw new Error("argv must start with a non-empty executable string");
   if (input.cwd !== undefined && !isAbsolute(input.cwd)) throw new Error("cwd must be an absolute path");
   if (input.key !== undefined && (input.key.length === 0 || input.key.length > 128)) throw new Error("key must contain 1-128 characters");
@@ -78,9 +78,20 @@ export class ActionStore {
   }
 
   async register(input: RegisterInput): Promise<RegistrationRecord> {
+    const registration = await this.prepareRegistration(input);
+    await this.writeRegistration(registration);
+    return registration;
+  }
+
+  // Native hosts know the owner up front, so no provisional record has to survive between calls.
+  async registerAndBind(input: RegisterInput, binding: SessionBinding, signal: AbortSignal): Promise<BindResult> {
+    return this.bindRecord(await this.prepareRegistration(input), binding, signal);
+  }
+
+  private async prepareRegistration(input: RegisterInput): Promise<RegistrationRecord> {
     validateRegisterInput(input);
     await this.init();
-    const registration: RegistrationRecord = {
+    return {
       argv: [...input.argv] as [string, ...string[]],
       createdAt: new Date().toISOString(),
       createdSequence: await this.nextSequence(),
@@ -90,8 +101,6 @@ export class ActionStore {
       ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
       ...(input.key === undefined ? {} : { key: input.key }),
     };
-    await this.writeRegistration(registration);
-    return registration;
   }
 
   async bind(id: string, binding: SessionBinding): Promise<BindResult> {
@@ -99,20 +108,27 @@ export class ActionStore {
     return this.withRecordLock(id, async () => {
       const current = await this.get(id);
       if (current.state !== "provisional") return { registration: current };
-      const key = sessionKey(binding.host, binding.sessionId);
-      return this.withSessionLock(key, async () => {
-        const session = await this.getSession(key);
-        // Old writers have no comparable sequence; keep their cleanup pending without letting it replace a current fallback.
-        // An archive keeps ownership open, so a registration created before it but bound after it (hooks are separate
-        // processes) would otherwise stay pending forever.
-        const late = Boolean(session?.closedAt) || (binding.generation !== undefined && session?.generation !== binding.generation) || (session?.openedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.openedSequence) || (session?.archivedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.archivedSequence);
-        if (current.key && current.createdSequence !== undefined && !late) await this.cancelReplaced(current, key);
-        const registration: RegistrationRecord = { ...current, ...(binding.generation === undefined ? {} : { generation: binding.generation, generationOwner: { pid: process.pid, hostname: hostname() } }), boundAt: new Date().toISOString(), cwd: current.cwd ?? binding.cwd, host: binding.host, sessionKey: key, state: "pending" };
-        await this.writeRegistration(registration);
-        if (!late) return { registration };
-        const lateRun = await this.claimPendingLocked(key, binding.host, id);
-        return { registration: await this.get(id), ...(lateRun === undefined ? {} : { lateRun }) };
-      });
+      return this.bindRecord(current, binding);
+    });
+  }
+
+  private async bindRecord(current: RegistrationRecord, binding: SessionBinding, signal?: AbortSignal): Promise<BindResult> {
+    const key = sessionKey(binding.host, binding.sessionId);
+    return this.withSessionLock(key, async () => {
+      const session = await this.getSession(key);
+      // Old writers have no comparable sequence; keep their cleanup pending without letting it replace a current fallback.
+      // An archive keeps ownership open, so a registration created before it but bound after it (hooks are separate
+      // processes) would otherwise stay pending forever.
+      const late = Boolean(session?.closedAt) || (binding.generation !== undefined && session?.generation !== binding.generation) || (session?.openedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.openedSequence) || (session?.archivedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.archivedSequence);
+      const replaced = current.key && current.createdSequence !== undefined && !late ? (await this.list()).filter(record => record.id !== current.id && record.sessionKey === key && record.key === current.key && record.state === "pending") : [];
+      // Once replacement starts, finish both writes under the session lock.
+      signal?.throwIfAborted();
+      for (const record of replaced) await this.writeRegistration({ ...record, cancelledAt: new Date().toISOString(), state: "cancelled" });
+      const registration: RegistrationRecord = { ...current, ...(binding.generation === undefined ? {} : { generation: binding.generation, generationOwner: { pid: process.pid, hostname: hostname() } }), boundAt: new Date().toISOString(), cwd: current.cwd ?? binding.cwd, host: binding.host, sessionKey: key, state: "pending" };
+      await this.writeRegistration(registration);
+      if (!late) return { registration };
+      const lateRun = await this.claimPendingLocked(key, binding.host, current.id);
+      return { registration: await this.get(current.id), ...(lateRun === undefined ? {} : { lateRun }) };
     });
   }
 
@@ -231,14 +247,6 @@ export class ActionStore {
 
   logPath(id: string): string {
     return join(this.root, "logs", `${id}.log`);
-  }
-
-  private async cancelReplaced(current: RegistrationRecord, key: string): Promise<void> {
-    const registrations = await this.list();
-    for (const registration of registrations) {
-      if (registration.id === current.id || registration.sessionKey !== key || registration.key !== current.key || registration.state !== "pending") continue;
-      await this.writeRegistration({ ...registration, cancelledAt: new Date().toISOString(), state: "cancelled" });
-    }
   }
 
   private async closeAndClaimLocked(key: string, binding: SessionBinding, permanent: boolean, session: SessionRecord | undefined): Promise<RunRecord | undefined> {
