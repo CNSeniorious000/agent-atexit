@@ -22,7 +22,7 @@ async function rebuild(): Promise<void> {
     bundle("packages/mcp/src/worker.ts", "worker.mjs", portableDist),
     bundle("adapters/opencode/src/server.ts", "server.js", opencodeDist),
     bundle("adapters/opencode/src/worker.ts", "worker.js", opencodeDist),
-    bundle("adapters/dsh/src/index.ts", "index.js", dshDist, ["@deepseek-ai/cordis", "@deepseek-ai/dsh-agent", "@deepseek-ai/dsh-tools", "@deepseek-ai/schemastery"]),
+    bundle("adapters/dsh/src/index.ts", "index.js", dshDist, ["@deepseek-ai/cordis", "@deepseek-ai/dsh-agent", "@deepseek-ai/dsh-sandbox", "@deepseek-ai/dsh-tools", "@deepseek-ai/schemastery"]),
     bundle("adapters/dsh/src/worker.ts", "worker.js", dshDist),
   ]);
   await cp(portableDist, kimiDist, { force: true, recursive: true });
