@@ -121,12 +121,12 @@ async function abandonedOwner(directory: string, path: string): Promise<{ id: st
   }
 }
 
-async function takeAbandonedLock(directory: string, path: string, candidate: string): Promise<string[] | undefined> {
+async function takeAbandonedLock(directory: string, path: string, candidate: string, deadline: number): Promise<string[] | undefined> {
   const first = await abandonedOwner(directory, path);
   if (!first) return;
   const chain = [path];
   let owner = first;
-  while (true) {
+  while (Date.now() <= deadline) {
     // Competing renames can follow the same open file on Windows. Only one link can fill a given successor slot.
     const next = join(directory, `next-${owner.id}`);
     if (chain.includes(next)) return;
@@ -421,22 +421,22 @@ export class ActionStore {
     const path = join(this.root, "locks", name);
     const id = randomBytes(16).toString("hex"), marker = `${scope}.${process.pid}.${id}`;
     const directory = join(this.root, "lock-owners"), candidate = join(directory, `${id}.${marker}`);
-    const startedAt = Date.now();
+    const deadline = Date.now() + 2_000;
     let owned: string[] | undefined;
     await writeFile(candidate, id, { flag: "wx", mode: 0o600 });
     try {
-      while (!owned) {
+      while (!owned && Date.now() <= deadline) {
         try {
           // link publishes the complete marker atomically and cannot replace an existing lock.
           await link(candidate, path);
           owned = [path];
         } catch (error) {
           if (errorCode(error) !== "EEXIST" && !windowsBusy(error)) throw error;
-          if (Date.now() - startedAt > 2_000) throw new Error(`timed out waiting for lock: ${name}`);
-          owned = await takeAbandonedLock(directory, path, candidate);
+          owned = await takeAbandonedLock(directory, path, candidate, deadline);
           if (!owned) await delay(10);
         }
       }
+      if (!owned || Date.now() > deadline) throw new Error(`timed out waiting for lock: ${name}`);
       return await operation();
     } finally {
       // Keep all successor slots occupied until the public name is gone.
