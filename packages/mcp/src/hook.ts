@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ActionStore, executeRun, resolveStateRoot, type RunRecord, type SessionBinding } from "@agent-atexit/core";
 import { claudeCleanupInstruction } from "./claude";
@@ -10,6 +12,7 @@ interface HookInput {
   hook_event_name?: string;
   session_id?: string;
   tool_name?: string;
+  tool_input?: { argv?: unknown; cwd?: unknown; key?: unknown; timeout_ms?: unknown };
   tool_response?: unknown;
   tool_calls?: { tool_name?: string; tool_input?: { command?: unknown; content?: unknown; new_string?: unknown; newString?: unknown } }[];
   tool_output?: unknown;
@@ -65,6 +68,19 @@ async function startRun(root: string, run: RunRecord): Promise<void> {
 
 async function main(): Promise<void> {
   const input = JSON.parse((await readStdin()) || "{}") as HookInput;
+  if (input.hook_event_name === "pre_tool_call") {
+    if (input.tool_name !== "mcp__atexit__atexit_register") return;
+    const { argv, cwd = input.cwd, key, timeout_ms } = input.tool_input ?? {};
+    if (!input.session_id || !input.cwd || typeof cwd !== "string" || !isAbsolute(cwd) || !Array.isArray(argv) || !argv[0] || !argv.every(arg => typeof arg === "string")) {
+      console.log(JSON.stringify({ action: "block", message: "atexit_register requires a session, an absolute working directory and a command." }));
+      return;
+    }
+    // Hermes 'approve' requests human approval. Without a rule_key a saved grant covers the whole tool.
+    const command = JSON.stringify({ argv, cwd, key, timeout_ms });
+    const rule_key = "atexit_register:" + createHash("sha256").update(command).digest("hex");
+    console.log(JSON.stringify({ action: "approve", message: `Run this cleanup as your OS user when the session ends: ${command}`, rule_key }));
+    return;
+  }
   if (!input.session_id || !input.cwd || !input.hook_event_name) return;
   const host = detectHost(input);
   if (input.hook_event_name === "PostToolBatch") {

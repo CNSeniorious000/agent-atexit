@@ -135,7 +135,7 @@ To require approval even in full access, add this override to the profile's `cor
 
 ### Hermes
 
-Merge the [Hermes configuration](adapters/hermes/config.yaml) and install the cleanup skill following [the adapter instructions](adapters/hermes/README.md). The configuration explicitly shares MCP/hook state and prevents Hermes from dropping overlapping lifecycle callbacks.
+Merge the [Hermes configuration](adapters/hermes/config.yaml) and install the cleanup skill following [the adapter instructions](adapters/hermes/README.md). Hermes 1.1+ checks each registration through `approvals.tools`. Older versions need the [legacy approval hook](adapters/hermes/README.md#registration-permissions). Existing installs must update their configuration to enable the check.
 
 ## Development
 

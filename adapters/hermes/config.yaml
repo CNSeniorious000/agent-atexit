@@ -1,4 +1,7 @@
-# Hermes 0.21.4+: load the installed skill through the native configuration on each new session.
+# Hermes 1.1+. On older releases use legacy-approval.yaml instead of this approvals block.
+approvals:
+  tools:
+    mcp__atexit__atexit_register: ask
 skills:
   auto_load: [defer-cleanup]
 plugins:

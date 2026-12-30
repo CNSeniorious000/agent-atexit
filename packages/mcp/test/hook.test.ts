@@ -143,6 +143,30 @@ describe("portable lifecycle hook", () => {
     expect(await store.get(registration.id)).toMatchObject({ host: "kimi-code", state: "pending" });
   });
 
+  test("legacy Hermes requests approval before registration and scopes saved grants to the exact cleanup", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agent-atexit-hermes-")); roots.push(root);
+    const common = { cwd: root, session_id: "hermes-session", hook_event_name: "pre_tool_call", tool_name: "mcp__atexit__atexit_register" };
+    const argv = ["echo", "one two", "a\nb"], check = async (tool_input: unknown) => JSON.parse(await runHook(root, { ...common, tool_input }));
+    const request = await check({ argv });
+    expect(request).toMatchObject({ action: "approve", message: expect.stringContaining(JSON.stringify({ argv, cwd: root })), rule_key: expect.stringMatching(/^atexit_register:[a-f0-9]{64}$/) });
+    expect(await check({ argv, cwd: root })).toEqual(request);
+    const variants = [{ argv: ["echo", "one", "two", "a\nb"] }, { argv, cwd: tmpdir() }, { argv, key: "replacement" }, { argv, timeout_ms: 1234 }];
+    for (const changed of await Promise.all(variants.map(check))) {
+      expect(changed.action).toBe("approve");
+      expect(changed.rule_key).not.toBe(request.rule_key);
+    }
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  test("legacy Hermes blocks incomplete registration requests and leaves list and cancel alone", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agent-atexit-hermes-")); roots.push(root);
+    const common = { cwd: root, session_id: "hermes-session", hook_event_name: "pre_tool_call", tool_name: "mcp__atexit__atexit_register" };
+    const incomplete = [{}, { tool_input: { argv: [] } }, { tool_input: { argv: ["echo"], cwd: "relative" } }, { session_id: "", tool_input: { argv: ["echo"] } }];
+    for (const output of await Promise.all(incomplete.map(input => runHook(root, { ...common, ...input })))) expect(JSON.parse(output).action).toBe("block");
+    for (const operation of ["list", "cancel"]) expect(await runHook(root, { ...common, tool_name: `mcp__atexit__atexit_${operation}` })).toBe("");
+    expect(await readdir(root)).toEqual([]);
+  });
+
   for (const wrapped of [false, true]) test(`keeps Hermes cleanup across turns and finalizes it (wrapped: ${wrapped})`, async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-hermes-"));
     roots.push(root);
