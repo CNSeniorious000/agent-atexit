@@ -100,7 +100,7 @@ function windowsBusy(error: unknown): boolean {
   return process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(errorCode(error) ?? "");
 }
 
-async function takeAbandonedLock(directory: string, path: string, marker: string): Promise<string | undefined> {
+async function abandonedOwner(directory: string, path: string): Promise<{ id: string; previous: string } | undefined> {
   try {
     // Older locks are directories with no owner information. Never replace one, even when empty.
     const lock = await lstat(path, { bigint: true });
@@ -112,14 +112,44 @@ async function takeAbandonedLock(directory: string, path: string, marker: string
     const match = /^([a-f0-9]{64})\.([1-9]\d*)\.[a-f0-9]{32}$/.exec(owners[0]!.slice(id.length + 1));
     if (!match || match[1] !== scope || !processExited(Number(match[2]))) return;
     // The owner might have unlinked the public name before exiting. Check the two links after ESRCH.
-    const previous = join(directory, owners[0]!), next = join(directory, `${id}.${marker}`);
+    const previous = join(directory, owners[0]!);
     const owner = await lstat(previous, { bigint: true });
     if (owner.nlink !== 2n || owner.dev !== lock.dev || owner.ino !== lock.ino) return;
-    // Only one waiter can rename the exact marker it inspected, even across PID reuse.
-    await rename(previous, next);
-    return next;
+    return { id, previous };
   } catch (error) {
     if (errorCode(error) !== "ENOENT" && !windowsBusy(error)) throw error;
+  }
+}
+
+async function takeAbandonedLock(directory: string, path: string, candidate: string, deadline: number): Promise<string[] | undefined> {
+  const first = await abandonedOwner(directory, path);
+  if (!first) return;
+  const chain = [path];
+  let owner = first;
+  while (Date.now() <= deadline) {
+    // Competing renames can follow the same open file on Windows. Only one link can fill a given successor slot.
+    const next = join(directory, `next-${owner.id}`);
+    if (chain.includes(next)) return;
+    chain.push(owner.previous, next);
+    try { await link(candidate, next); }
+    catch (error) {
+      if (errorCode(error) !== "EEXIST" && !windowsBusy(error)) throw error;
+      const successor = await abandonedOwner(directory, next);
+      if (!successor) return;
+      owner = successor;
+      continue;
+    }
+    // A delayed waiter can recreate a slot after release. It must never unlock a different generation.
+    let current = false;
+    try {
+      current = await readFile(path, "utf8") === first.id;
+      if (current) return chain;
+    } catch (error) {
+      if (!["ENOENT", "EISDIR"].includes(errorCode(error) ?? "") && !windowsBusy(error)) throw error;
+    } finally {
+      if (!current) await retryWindowsBusy(() => unlink(next));
+    }
+    return;
   }
 }
 
@@ -391,27 +421,27 @@ export class ActionStore {
     const path = join(this.root, "locks", name);
     const id = randomBytes(16).toString("hex"), marker = `${scope}.${process.pid}.${id}`;
     const directory = join(this.root, "lock-owners"), candidate = join(directory, `${id}.${marker}`);
-    const startedAt = Date.now();
-    let owned: string | undefined;
+    const deadline = Date.now() + 2_000;
+    let owned: string[] | undefined;
     await writeFile(candidate, id, { flag: "wx", mode: 0o600 });
     try {
-      while (!owned) {
+      while (!owned && Date.now() <= deadline) {
         try {
           // link publishes the complete marker atomically and cannot replace an existing lock.
           await link(candidate, path);
-          owned = candidate;
+          owned = [path];
         } catch (error) {
           if (errorCode(error) !== "EEXIST" && !windowsBusy(error)) throw error;
-          if (Date.now() - startedAt > 2_000) throw new Error(`timed out waiting for lock: ${name}`);
-          owned = await takeAbandonedLock(directory, path, marker);
+          owned = await takeAbandonedLock(directory, path, candidate, deadline);
           if (!owned) await delay(10);
         }
       }
-      if (owned !== candidate) await retryWindowsBusy(() => unlink(candidate));
+      if (!owned || Date.now() > deadline) throw new Error(`timed out waiting for lock: ${name}`);
       return await operation();
     } finally {
-      if (owned) await retryWindowsBusy(() => unlink(path));
-      await retryWindowsBusy(() => unlink(owned ?? candidate));
+      // Keep all successor slots occupied until the public name is gone.
+      for (const file of owned ?? []) await retryWindowsBusy(() => unlink(file));
+      await retryWindowsBusy(() => unlink(candidate));
     }
   }
 

@@ -49,6 +49,40 @@ describe("portable lifecycle hook", () => {
     }
   });
 
+  test("a delayed takeover respects the deadline and cannot release a new owner's lock", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agent-atexit-waiter-")); roots.push(root);
+    const preload = join(root, "waiter.cjs"), input = { cwd: root, session_id: "delayed", hook_event_name: "SessionStart" };
+    await writeFile(preload, `
+      const fs = require("node:fs/promises"), { link, lstat } = fs, { basename, dirname } = require("node:path");
+      let lock;
+      if (process.env.WAITER === "interrupt") fs.link = async (...args) => { await link(...args); process.exit(73); };
+      fs.lstat = async (path, ...args) => {
+        const info = await lstat(path, ...args);
+        if (basename(dirname(path)) === "locks") lock = path;
+        if (lock && basename(dirname(path)) === "lock-owners") {
+          if (process.env.WAITER === "timeout") {
+            const expired = Date.now() + 3000;
+            Date.now = () => expired;
+            return info;
+          }
+          // Swap the public name after the waiter has inspected both links but before it can take ownership.
+          await fs.unlink(lock);
+          await fs.writeFile(lock, "successor", { flag: "wx" });
+        }
+        return info;
+      };
+      require("node:module").syncBuiltinESMExports();
+    `);
+    const env = { NODE_OPTIONS: `--require=${JSON.stringify(preload)}`, WAITER: "replace" };
+    await expect(runHook(root, input, { ...env, WAITER: "interrupt" })).rejects.toThrow("hook exited 73");
+    const locks = join(root, "locks"), [name] = await readdir(locks), owners = join(root, "lock-owners"), initial = await readdir(owners);
+    await expect(runHook(root, input, { ...env, WAITER: "timeout" })).rejects.toThrow("timed out waiting for lock");
+    expect(await readdir(owners)).toEqual(initial);
+    await expect(runHook(root, input, env)).rejects.toThrow("timed out waiting for lock");
+    expect(await readFile(join(locks, name!), "utf8")).toBe("successor");
+    expect(await readdir(owners)).toEqual(initial);
+  });
+
   test.if(process.platform === "linux")("recovers a prior boot's lock only on the same machine and in the same PID namespace", async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-boot-")); roots.push(root);
     const preload = join(root, "boot.cjs"), input = { cwd: root, session_id: "reboot", hook_event_name: "SessionStart" };
