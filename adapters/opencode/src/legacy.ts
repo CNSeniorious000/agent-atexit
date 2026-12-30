@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { ActionStore, executeRun, sessionKey, resolveStateRoot, type RunRecord, type SessionBinding } from "../../../packages/core/src/index.ts";
+import { executeRun, sessionKey, resolveStateRoot, type RunRecord, type SessionBinding } from "../../../packages/core/src/index.ts";
+import { ActionStore, validateRegisterInput } from "../../../packages/core/src/store.ts";
 import { cancellationResult, listResult, registrationResult } from "../../../packages/core/src/results.ts";
 import { argvGuidance, cancelGuidance, keyGuidance, listGuidance, registerGuidance, registrationIdMeta, resourceExamples, timeoutGuidance } from "../../../packages/core/src/guidance.ts";
 import { tool, type PluginModule, type ToolContext } from "@opencode-ai/plugin";
@@ -183,11 +184,13 @@ async function createHooks(context: Parameters<PluginModule["server"]>[0]): Retu
           timeout_ms: tool.schema.number().int().min(100).max(86_400_000).optional().describe(timeoutGuidance),
         },
         execute: async ({ argv, cwd, key, timeout_ms }, context) => {
+          const input = { argv: argv.slice() as [string, ...string[]], cwd: cwd ?? context.directory, ...(key === undefined ? {} : { key }), ...(timeout_ms === undefined ? {} : { timeoutMs: timeout_ms }) };
+          validateRegisterInput(input);
           const owner = await binding(context);
-          const effectiveCwd = cwd ?? context.directory;
-          if (process.env.AGENT_ATEXIT_ASK === "1") await context.ask({ always: [], metadata: { argv, cwd: effectiveCwd }, patterns: [JSON.stringify(argv)], permission: "atexit_register" });
-          const registration = await store.register({ argv: argv as [string, ...string[]], cwd: effectiveCwd, ...(key === undefined ? {} : { key }), ...(timeout_ms === undefined ? {} : { timeoutMs: timeout_ms }) });
-          const result = await store.bind(registration.id, owner);
+          context.abort.throwIfAborted();
+          // Keep argv as the permission pattern for existing rules. The host decides whether to prompt.
+          await context.ask({ permission: "atexit_register", patterns: [JSON.stringify(input.argv)], always: [], metadata: { argv: input.argv.slice(), cwd: input.cwd } });
+          const result = await store.registerAndBind(input, owner, context.abort);
           if (result.lateRun) await startRun(result.lateRun);
           return JSON.stringify(registrationResult(result.registration));
         },

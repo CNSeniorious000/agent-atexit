@@ -96,31 +96,29 @@ test("resuming a disposed session keeps new cleanup pending and repeated old dis
 });
 
 test("deletion while registration waits for permission cannot be undone by reopening", async () => {
-  const f = await fixture(), saved = process.env.AGENT_ATEXIT_ASK;
+  const f = await fixture();
   try {
     const hooks = await f.hooks(), waiting = Promise.withResolvers<void>(), proceed = Promise.withResolvers<void>();
-    process.env.AGENT_ATEXIT_ASK = "1";
     const registration = hooks.tool.atexit_register.execute({ argv: f.argv("raced") }, { ...f.context("race"), async ask() { waiting.resolve(); await proceed.promise; } });
     await waiting.promise;
     await hooks.event({ event: { type: "session.deleted", properties: { info: { id: "race" } } } });
     proceed.resolve(); await registration; await f.wait("raced");
-  } finally { if (saved === undefined) delete process.env.AGENT_ATEXIT_ASK; else process.env.AGENT_ATEXIT_ASK = saved; await f.close(); }
+  } finally { await f.close(); }
 });
 
 test("old permission waiter cannot replace resumed cleanup with the same key", async () => {
-  const f = await fixture(), saved = process.env.AGENT_ATEXIT_ASK;
+  const f = await fixture();
   try {
     const old = await f.hooks(), entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
-    process.env.AGENT_ATEXIT_ASK = "1";
     const stale = old.tool.atexit_register.execute({ argv: f.argv("stale-waiter"), key: "shared" }, { ...f.context("resume"), async ask() { entered.resolve(); await release.promise; } });
-    await entered.promise; await old.dispose(); delete process.env.AGENT_ATEXIT_ASK;
+    await entered.promise; await old.dispose();
     const resumed = await f.hooks();
     const fresh = JSON.parse(await resumed.tool.atexit_register.execute({ argv: f.argv("fresh-waiter"), key: "shared" }, f.context("resume")));
     release.resolve(); await stale; await f.wait("stale-waiter");
     expect((await new ActionStore(f.root).get(fresh.registration_id)).state).toBe("pending");
     expect(await Bun.file(join(f.root, "fresh-waiter")).exists()).toBe(false);
     await resumed.dispose(); await f.wait("fresh-waiter");
-  } finally { if (saved === undefined) delete process.env.AGENT_ATEXIT_ASK; else process.env.AGENT_ATEXIT_ASK = saved; await f.close(); }
+  } finally { await f.close(); }
 });
 
 test("overlapping instance lifetimes drain only their own generation", async () => {

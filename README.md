@@ -104,7 +104,7 @@ OpenCode v1 (1.18.27+) still takes the checkout path through its own CLI:
 opencode plugin ./adapters/opencode -g
 ```
 
-Registration is immediate by default. Set `AGENT_ATEXIT_ASK=1` to ask through OpenCode's permission system before each registration.
+Every registration, including a replacement, checks OpenCode's `atexit_register` permission. The old `AGENT_ATEXIT_ASK` switch is no longer needed. The default build agent can allow calls silently. See [OpenCode permission rules](adapters/opencode/README.md#permissions) to require confirmation or deny registration.
 
 ### dsh
 
