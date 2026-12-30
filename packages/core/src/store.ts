@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { chmod, mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readlinkSync } from "node:fs";
+import { chmod, lstat, mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { hostname } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
@@ -59,12 +60,45 @@ function sortRegistrations(registrations: RegistrationRecord[]): RegistrationRec
   return registrations.sort((left, right) => (sequenced ? right.createdSequence! - left.createdSequence! : 0) || right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id));
 }
 
-function abandonedGeneration(registration: RegistrationRecord): boolean {
-  const owner = registration.generationOwner;
-  // PID reuse, remote hosts, and permission errors are ambiguous: never drain a possibly live owner.
-  if (!owner || owner.hostname !== hostname() || !Number.isSafeInteger(owner.pid) || owner.pid <= 0) return false;
-  try { process.kill(owner.pid, 0); return false; }
+function processExited(pid: number): boolean {
+  // PID reuse and permission errors are ambiguous. Only ESRCH proves the owner is gone.
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
+  try { process.kill(pid, 0); return false; }
   catch (error) { return errorCode(error) === "ESRCH"; }
+}
+
+function abandonedGeneration({ generationOwner: owner }: RegistrationRecord): boolean {
+  return !!owner && owner.hostname === hostname() && processExited(owner.pid);
+}
+
+function lockScope(): string {
+  // Containers can share a hostname while their PIDs are invisible to one another.
+  const hash = createHash("sha256").update(hostname());
+  if (process.platform === "linux") {
+    try { hash.update(readlinkSync("/proc/self/ns/pid")); }
+    catch { return randomBytes(32).toString("hex"); } // No comparable namespace, so never take over another process's lock.
+  }
+  return hash.digest("hex");
+}
+
+const scope = lockScope();
+
+async function takeAbandonedLock(path: string, marker: string): Promise<boolean> {
+  try {
+    if (!(await lstat(path)).isDirectory()) return false;
+    const owners = await readdir(path, { withFileTypes: true });
+    const owner = owners[0];
+    if (owners.length !== 1 || !owner?.isDirectory()) return false;
+    const match = /^([a-f0-9]{64})\.([1-9]\d*)\.[a-f0-9]{32}$/.exec(owner.name);
+    if (!match || match[1] !== scope || !processExited(Number(match[2]))) return false;
+    // Only one waiter can rename this exact marker. A later acquisition always has a fresh nonce,
+    // even if the PID is reused, so a delayed waiter cannot remove a successor's lock.
+    await rename(join(path, owner.name), marker);
+    return true;
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return false;
+    throw error;
+  }
 }
 
 export class ActionStore {
@@ -333,19 +367,23 @@ export class ActionStore {
 
   private async withLock<T>(name: string, operation: () => Promise<T>): Promise<T> {
     const path = join(this.root, "locks", name);
+    const marker = join(path, `${scope}.${process.pid}.${randomBytes(16).toString("hex")}`);
     const startedAt = Date.now();
+    let created = false;
     while (true) {
       try {
         await mkdir(path, { mode: 0o700 });
+        created = true;
         break;
       } catch (error) {
         if (errorCode(error) !== "EEXIST") throw error;
-        // 锁的年龄不能证明持有者已退出；驱逐活锁会破坏 at-most-once。
         if (Date.now() - startedAt > 2_000) throw new Error(`timed out waiting for lock: ${name}`);
+        if (await takeAbandonedLock(path, marker)) break;
         await delay(10);
       }
     }
     try {
+      if (created) await mkdir(marker, { mode: 0o700 });
       return await operation();
     } finally {
       await rm(path, { force: true, recursive: true });

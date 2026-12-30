@@ -18,7 +18,9 @@ If the worker cannot start, the adapter reports the spawn failure and attempts t
 
 ## Lock recovery
 
-Session and registration locks under `locks/` do not expire: directory age cannot distinguish a crashed owner from a paused one. Contention fails after two seconds rather than allowing overlapping owners. After a crash, stop **all** processes using the state directory before removing a confirmed abandoned directory under `locks/`; never remove it while a writer may still be active. Do not remove persistent run locks under `runs/`, which prevent replaying commands. Stop older plugin processes before upgrading: older writers can still evict locks based on age.
+Session and registration locks under `locks/` never expire by age. A waiter can take over a lock only when its owner marker matches the local hostname and PID namespace (on Linux) and the OS reports that the PID no longer exists. The waiter atomically renames that exact marker, so a delayed waiter cannot evict a successor. Recovery does not bind a provisional registration or replay a command.
+
+Live or uncertain owners still cause a timeout after two seconds. This includes reused PIDs and locks without a marker, such as those left by older versions. Stop **all** processes sharing the state directory before manually removing a confirmed abandoned lock or upgrading from an older writer. Never remove persistent `runs/*.lock` files. They prevent replaying commands.
 
 ## MCP binding failures
 

@@ -34,11 +34,44 @@ describe("ActionStore", () => {
 
   test("leaves old locks with unknown owners untouched", async () => {
     const { root, store } = await makeStore(); await store.init();
-    const registration = await store.register({ argv: ["echo", "pending"] }), path = join(root, "locks", `record-${registration.id}`);
-    await mkdir(path); const old = new Date(Date.now() - 60_000); await utimes(path, old, old);
-    await expect(store.cancel(registration.id)).rejects.toThrow("timed out waiting for lock");
-    expect((await store.get(registration.id)).state).toBe("provisional");
-    expect(await readdir(join(root, "locks"))).toEqual([`record-${registration.id}`]);
+    const foreign = `${"0".repeat(64)}.2147483647.${"1".repeat(32)}`;
+    await Promise.all([undefined, foreign, "malformed"].map(async marker => {
+      const { id } = await store.register({ argv: ["echo", "pending"] }), path = join(root, "locks", `record-${id}`);
+      await mkdir(path);
+      if (marker) await mkdir(join(path, marker));
+      const old = new Date(Date.now() - 60_000); await utimes(path, old, old);
+      await expect(store.cancel(id)).rejects.toThrow("timed out waiting for lock");
+      expect((await store.get(id)).state).toBe("provisional");
+      expect(await readdir(path)).toEqual(marker ? [marker] : []);
+    }));
+  });
+
+  test("recovers both locks after a binder exits and lets only one waiter bind", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: root, host: "codex", sessionId: "interrupted" };
+    const { id } = await store.register({ argv: ["echo", "cleanup"] });
+    const source = new URL("../src/store.ts", import.meta.url).href;
+    // Exit at the commit point, while bind() owns both the record and the session lock.
+    const interruptedBind = `
+      const { ActionStore } = await import(${JSON.stringify(source)});
+      const store = new ActionStore(${JSON.stringify(root)});
+      store.writeRegistration = () => process.exit(73);
+      await store.bind(${JSON.stringify(id)}, ${JSON.stringify(binding)});
+    `;
+    // The process taking over both locks can itself be interrupted.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await Bun.spawn([process.execPath, "-e", interruptedBind]).exited).toBe(73);
+      expect(await readdir(join(root, "locks"))).toHaveLength(2);
+    }
+    await store.openSession(binding);
+    expect((await store.get(id)).state).toBe("provisional");
+
+    let writes = 0;
+    const write = store.writeRegistration.bind(store);
+    store.writeRegistration = async record => { writes++; await Bun.sleep(20); await write(record); };
+    await Promise.all(Array.from({ length: 8 }, () => store.bind(id, binding)));
+    expect(writes).toBe(1);
+    expect((await store.get(id)).state).toBe("pending");
+    expect(await readdir(join(root, "locks"))).toEqual([]);
   });
 
   test("lists and claims by registration sequence when timestamps tie or the clock moves backward", async () => {
