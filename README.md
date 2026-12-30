@@ -80,7 +80,7 @@ approval_mode = "prompt"
 Inside Kimi Code, install the release ZIP and reload:
 
 ```text
-/plugins install https://github.com/CNSeniorious000/agent-atexit/releases/download/v0.3.2/agent-atexit-kimi.zip
+/plugins install https://github.com/CNSeniorious000/agent-atexit/releases/download/v0.3.3/agent-atexit-kimi.zip
 /reload
 ```
 
@@ -99,7 +99,7 @@ decision = "ask"
 OpenCode v2 can install the [adapter from npm](https://www.npmjs.com/package/@agent-atexit/opencode).
 
 ```bash
-opencode plugin add @agent-atexit/opencode@0.3.2
+opencode plugin add @agent-atexit/opencode@0.3.3
 ```
 
 For local development, build the adapter and add its `dist` directory to the `plugins` array in `~/.config/opencode/opencode.json`.
@@ -125,21 +125,21 @@ OpenCode v1 (1.18.27+) still takes the checkout path through its own CLI:
 opencode plugin ./adapters/opencode -g
 ```
 
-This checkout checks OpenCode's `atexit_register` permission for every registration, including replacements. **On npm v0.3.2, set `AGENT_ATEXIT_ASK=1` before starting OpenCode to enable the check.** The default build agent can allow calls silently. See [OpenCode permission rules](adapters/opencode/README.md#permissions) to require confirmation or deny registration.
+Starting in v0.3.3, the adapter checks OpenCode's `atexit_register` permission on every registration, including replacements. The default build agent can allow calls silently. See [OpenCode permission rules](adapters/opencode/README.md#permissions) to require confirmation or deny registration.
 
 ### dsh
 
 Install the [dsh adapter](https://www.npmjs.com/package/@agent-atexit/dsh) from npm separately for each profile. This example uses the web profile.
 
 ```bash
-dsh plugin --profile web add @agent-atexit/dsh@0.3.2
+dsh plugin --profile web add @agent-atexit/dsh@0.3.3
 ```
 
 To install a local build instead, run these commands from the repository root.
 
 ```bash
 bun run pack:npm
-dsh plugin --profile web add ./artifacts/agent-atexit-dsh-0.3.2.tgz
+dsh plugin --profile web add ./artifacts/agent-atexit-dsh-0.3.3.tgz
 ```
 
 Restart the profile after installing, updating, or removing the plugin.
@@ -180,7 +180,7 @@ See [docs/lifecycle.md](docs/lifecycle.md) for the state machine and exact host 
 
 Keep workspace versions, plugin manifests, the lockfile and README install commands in sync. Run `bun run check`, `bun run artifacts` and `bun run release:check vX.Y.Z` before tagging the merged commit.
 
-Tag a commit on `main` with `v` followed by the exact package version, including any prerelease suffix. A version like `0.3.2-rc.1` requires the tag `v0.3.2-rc.1` and produces only a GitHub prerelease. A stable tag creates a GitHub Release and publishes the same two verified tarballs to npm with provenance.
+Tag a commit on `main` with `v` followed by the exact package version, including any prerelease suffix. A version like `0.3.3-rc.1` requires the tag `v0.3.3-rc.1` and produces only a GitHub prerelease. A stable tag creates a GitHub Release and publishes the same two verified tarballs to npm with provenance.
 
 Both npm packages must trust `CNSeniorious000/agent-atexit` and the `release.yml` workflow for direct publishing. After a partial publish, rerun the failed job. It checks the integrity of any version already on npm before skipping it.
 
