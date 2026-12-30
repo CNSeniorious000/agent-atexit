@@ -20,7 +20,9 @@ If the worker cannot start, the adapter reports the spawn failure and attempts t
 
 Keep the state directory on a local filesystem that supports hard links. A session or registration lock is published by linking a complete `lock-owners/` marker into `locks/`. Only the public link holds the lock. A crash before publication or after release can leave an unused marker that blocks nothing.
 
-Locks never expire by age. A waiter can take over only if the owner matches the local host and the OS reports that its PID no longer exists. The host check includes the boot ID and PID namespace on Linux and a hash of network addresses on other platforms. Renaming the exact marker prevents a delayed waiter from evicting a successor. The waiter then continues its original operation. A retried bind can finish a provisional registration. Session close claims only pending commands.
+Locks never expire by age. A waiter can take over only if the owner matches the local host and the OS reports that its PID no longer exists. The fingerprint includes the hostname. Linux also checks the machine ID and PID namespace, falling back to same-boot recovery when the machine ID is unavailable. Other platforms include the nonzero MAC addresses of non-internal interfaces. If no usable fingerprint is available, recovery requires manual intervention.
+
+Renaming the exact marker prevents a delayed waiter from evicting a successor. The waiter then continues its original operation. A retried bind can finish a provisional registration. Session close claims only pending commands.
 
 Live or uncertain owners still cause a timeout after two seconds. Examples include reused PIDs, a changed host fingerprint and older lock directories without markers. Stop **all** processes sharing the state directory before manually removing a confirmed abandoned lock or upgrading from an older writer. Never remove persistent `runs/*.lock` files. They prevent replaying commands.
 

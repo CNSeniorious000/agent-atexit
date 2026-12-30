@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readlinkSync } from "node:fs";
 import { chmod, link, lstat, mkdir, open, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
@@ -75,11 +75,19 @@ function abandonedGeneration({ generationOwner: owner }: RegistrationRecord): bo
   return !!owner && owner.hostname === hostname() && processExited(owner.pid);
 }
 
+function linuxHostId(): string {
+  try {
+    const id = readFileSync("/etc/machine-id", "utf8").trim();
+    if (/^[a-f0-9]{32}$/.test(id) && id !== "0".repeat(32)) return id;
+  } catch { /* Minimal container images may have no machine ID. Limit recovery to this boot. */ }
+  return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+}
+
 function lockScope(): string {
   // Hostnames can repeat across machines, and containers can have disjoint PID namespaces on one machine.
-  const hash = createHash("sha256").update(`${process.platform}\0${hostname()}\0`);
+  const hash = createHmac("sha256", "agent-atexit/lock-owner").update(`${process.platform}\0${hostname()}\0`);
   try {
-    if (process.platform === "linux") return hash.update(readFileSync("/proc/sys/kernel/random/boot_id")).update(readlinkSync("/proc/self/ns/pid")).digest("hex");
+    if (process.platform === "linux") return hash.update(linuxHostId()).update("\0").update(readlinkSync("/proc/self/ns/pid")).digest("hex");
     const addresses = Object.values(networkInterfaces()).flatMap(entries => entries?.filter(n => !n.internal && n.mac !== "00:00:00:00:00:00").map(n => n.mac) ?? []);
     if (addresses.length) return hash.update([...new Set(addresses)].sort().join(",")).digest("hex");
   } catch { /* Without a comparable process namespace, only manual recovery is safe. */ }
@@ -370,7 +378,7 @@ export class ActionStore {
   }
 
   private async withRecordLock<T>(id: string, operation: () => Promise<T>): Promise<T> {
-    // IDs also name lock paths; reject traversal before stale-lock recovery can remove a directory.
+    // IDs also name lock paths. Reject traversal before attempting to acquire a lock.
     this.recordPath(id);
     return this.withLock(`record-${id}`, operation);
   }

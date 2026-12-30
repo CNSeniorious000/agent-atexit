@@ -49,6 +49,24 @@ describe("portable lifecycle hook", () => {
     }
   });
 
+  test.if(process.platform === "linux")("recovers a prior boot's lock only on the same machine and in the same PID namespace", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agent-atexit-boot-")); roots.push(root);
+    const preload = join(root, "boot.cjs"), input = { cwd: root, session_id: "reboot", hook_event_name: "SessionStart" };
+    await writeFile(preload, `
+      const fs = require("node:fs"), promises = require("node:fs/promises"), { readFileSync, readlinkSync } = fs, { link } = promises;
+      const { MACHINE, NAMESPACE, BOOT } = process.env;
+      fs.readFileSync = (path, ...args) => path === "/etc/machine-id" ? MACHINE : path === "/proc/sys/kernel/random/boot_id" ? BOOT : readFileSync(path, ...args);
+      fs.readlinkSync = (path, ...args) => path === "/proc/self/ns/pid" ? NAMESPACE : readlinkSync(path, ...args);
+      if (BOOT === "first") promises.link = async (...args) => { await link(...args); process.exit(73); };
+      require("node:module").syncBuiltinESMExports();
+    `);
+    const start = (machine: string, ns: number, boot = "next") => runHook(root, input, { NODE_OPTIONS: `--require=${JSON.stringify(preload)}`, MACHINE: machine.repeat(32), NAMESPACE: `pid:[${ns}]`, BOOT: boot });
+    await expect(start("a", 1, "first")).rejects.toThrow("hook exited 73");
+    await Promise.all([start("b", 1), start("a", 2)].map(hook => expect(hook).rejects.toThrow("timed out waiting for lock")));
+    await start("a", 1);
+    expect(await readdir(join(root, "locks"))).toEqual([]);
+  });
+
   test("executes claimed cleanup once when the worker cannot spawn", async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-hook-spawn-")); roots.push(root);
     const store = new ActionStore(root), output = join(root, "executed.txt"), preload = join(root, "spawn-error.cjs");
