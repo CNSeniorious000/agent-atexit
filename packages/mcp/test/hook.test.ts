@@ -85,6 +85,22 @@ describe("portable lifecycle hook", () => {
     expect((await store.get(unrelated.id)).state).toBe("provisional");
   });
 
+  test("ignores registration IDs in failed MCP results without replacing approved cleanup", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agent-atexit-refusal-")); roots.push(root);
+    const store = new ActionStore(root);
+    for (const [host, tool_name] of [["claude-code", "mcp__plugin_atexit_atexit__atexit_register"], ["codex", "mcp__atexit__atexit_register"], ["kimi-code", "mcp__plugin-atexit_atexit__atexit_register"]] as const) {
+      const input = { cwd: root, session_id: host, hook_event_name: "PostToolUse", tool_name };
+      const registration = await store.register({ argv: ["echo", "approved"], key: "cleanup" });
+      await store.bind(registration.id, { cwd: root, host, sessionId: host });
+      const replacement = await store.register({ argv: ["echo", "rejected"], key: "cleanup" });
+      const error = { isError: true, content: [{ type: "text", text: JSON.stringify({ registration_id: replacement.id }) }] };
+      const output = host === "kimi-code" ? { client_type: "kimi_code_cli", tool_output: JSON.stringify(error) } : { tool_response: error };
+      await runHook(root, { ...input, ...output }, { PLUGIN_ROOT: host === "codex" ? root : undefined });
+      expect((await store.get(registration.id)).state).toBe("pending");
+      expect((await store.get(replacement.id)).state).toBe("provisional");
+    }
+  });
+
   test("quietly skips a registration record that no longer exists", async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-bind-missing-")); roots.push(root);
     const store = new ActionStore(root), registration = await store.register({ argv: ["echo", "removed"] });

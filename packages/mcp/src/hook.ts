@@ -35,7 +35,10 @@ function findRegistrationIds(value: unknown, found = new Set<string>()): string[
   } else if (Array.isArray(value)) {
     for (const item of value) findRegistrationIds(item, found);
   } else if (value && typeof value === "object") {
-    const result = value as Record<string, unknown>, id = result.registration_id ?? result.registrationId;
+    const result = value as Record<string, unknown>;
+    // Error content may quote a registration ID. Only successful results can assign ownership.
+    if (result.isError === true) return [...found];
+    const id = result.registration_id ?? result.registrationId;
     if (typeof id === "string") found.add(id);
     // Hermes may serialize the MCP response inside its own result envelope.
     else for (const key of ["structuredContent", "content", "text", "result"]) findRegistrationIds(result[key], found);

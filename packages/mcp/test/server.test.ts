@@ -17,10 +17,11 @@ describe("agent-atexit MCP server", () => {
   test("selects host guidance through shipped configs without changing shared tool contracts", async () => {
     const pluginRoot = resolve(import.meta.dirname, "../../../plugins/atexit");
     const snapshots = [];
-    for (const [host, instructions] of [["default", cleanupInstruction], ["codex", codexCleanupInstruction], ["claude", claudeCleanupInstruction], ["hermes", hermesCleanupInstruction]]) {
+    for (const [host, instructions] of [["kimi", cleanupInstruction], ["codex", codexCleanupInstruction], ["claude", claudeCleanupInstruction], ["hermes", hermesCleanupInstruction]]) {
       let config: { command: string; args: string[]; cwd?: string };
-      if (host === "default") {
-        config = { command: "node", args: [join(pluginRoot, "dist/mcp.mjs")] };
+      if (host === "kimi") {
+        const cwd = resolve(pluginRoot, "../../adapters/kimi-code");
+        config = { cwd, ...JSON.parse(await readFile(join(cwd, "kimi.plugin.json"), "utf8")).mcpServers.atexit };
       } else if (host === "hermes") {
         const hermes = Bun.YAML.parse(await readFile(resolve(pluginRoot, "../../adapters/hermes/config.yaml"), "utf8")) as { mcp_servers: { atexit: typeof config } };
         config = hermes.mcp_servers.atexit;
@@ -36,13 +37,15 @@ describe("agent-atexit MCP server", () => {
       try {
         await client.connect(transport);
         expect(client.getInstructions()).toBe(instructions);
-        snapshots.push((await client.listTools()).tools);
+        const { tools } = await client.listTools();
+        expect(tools.find(tool => tool.name === "atexit_register")?.annotations).toMatchObject({ destructiveHint: true, idempotentHint: false, openWorldHint: true, readOnlyHint: false });
+        snapshots.push(tools);
       } finally {
         await client.close();
       }
     }
-    const [defaultTools, codexTools, claudeTools, hermesTools] = snapshots;
-    expect(hermesTools).toEqual(defaultTools);
+    const [kimiTools, codexTools, claudeTools, hermesTools] = snapshots;
+    expect(hermesTools).toEqual(kimiTools);
     expect(codexTools!.map(({ description, ...contract }) => contract)).toEqual(claudeTools!.map(({ description, ...contract }) => contract));
     expect(codexTools!.filter((tool, i) => tool.description !== claudeTools![i]!.description).map(({ name }) => name).toSorted()).toEqual(["atexit_cancel", "atexit_register"]);
   });
