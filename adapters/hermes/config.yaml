@@ -1,4 +1,4 @@
-# Hermes 1.1+. On older releases use legacy-approval.yaml instead of this approvals block.
+# Hermes 1.1+. On 0.21.6–1.0.x use legacy-approval.yaml instead of this approvals block.
 approvals:
   tools:
     mcp__atexit__atexit_register: ask

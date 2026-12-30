@@ -25,7 +25,7 @@ Native checks on macOS, 2026-12-30. The CLIs used isolated profiles and a local 
 | Claude Code 2.1.358 | Matched a `deny` rule against one element of `argv` and ran the original on CLI exit. |
 | Codex 0.180.0 | Trusted the test plugin's hooks, accepted and declined separate MCP requests through `app-server`, then archived the thread. |
 | Kimi Code 2.11.1 | Answered two ACP `session/request_permission` requests and closed the session. Separately, `kimi -p` honored `deny` but silently allowed `ask` and left cleanup pending. |
-| Hermes 0.23.1 and 1.1.1 | Called the native dispatcher, MCP server and shell hooks with scripted approval decisions, then invoked `on_session_finalize`. Both legacy `pre_tool_call` and native `approvals.tools` reused a session grant for identical arguments and asked again when `argv` changed. |
+| Hermes 0.21.6, 0.23.1 and 1.1.1 | Called the native dispatcher, MCP server and shell hooks with scripted approval decisions, then invoked `on_session_finalize`. Both legacy `pre_tool_call` and native `approvals.tools` reused a session grant for identical arguments and asked again when `argv` changed. |
 
 Separately, dsh 0.4.0-rc.1 headless with `--approval-policy never` refused registration in `read-only`, ran an approved cleanup in full access, and refused it in full access with `ask: true`.
 
