@@ -16,7 +16,21 @@ Restart OpenCode, check `opencode plugin list` for `agent-atexit.opencode`, then
 
 Ask the agent to call `atexit_register` as soon as it creates a temporary resource. Use `atexit_list` to inspect pending commands. Once the agent verifies that it has cleaned up a resource, it can call `atexit_cancel` with the returned `registration_id`.
 
-Commands run as your OS user without a second prompt. Set `AGENT_ATEXIT_ASK=1` before starting OpenCode to request approval at registration time. Forced shutdown can skip cleanup. See [lifecycle details](https://github.com/CNSeniorious000/agent-atexit/blob/main/docs/lifecycle.md#opencode) and [security notes](https://github.com/CNSeniorious000/agent-atexit/blob/main/SECURITY.md).
+Commands run as your OS user without a second prompt. Forced shutdown can skip cleanup. See [lifecycle details](https://github.com/CNSeniorious000/agent-atexit/blob/main/docs/lifecycle.md#opencode) and [security notes](https://github.com/CNSeniorious000/agent-atexit/blob/main/SECURITY.md).
+
+## Permissions
+
+Every registration and replacement checks `atexit_register` through OpenCode. The resource is the JSON-encoded `argv` array. The request includes the effective working directory in its metadata. A denial leaves the previous cleanup in place.
+
+The check is always on in this checkout. **The v0.3.2 release requires `AGENT_ATEXIT_ASK=1` in OpenCode's environment to enable it.**
+
+To ask before registering, add this rule after broader rules in [OpenCode v2](https://opencode.ai/docs/permissions/):
+
+```json
+{ "permissions": [{ "action": "atexit_register", "resource": "*", "effect": "ask" }] }
+```
+
+On v1, use `{ "permission": { "atexit_register": "ask" } }`. Use `deny` to block registrations or `allow` to permit them silently. The separate `shell` (v1 `bash`) rules do not apply to this tool.
 
 <details>
 <summary>OpenCode v1 compatibility and troubleshooting</summary>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ActionStore, executeRun, sessionKey } from "../src/index.ts";
@@ -195,6 +195,51 @@ describe("ActionStore", () => {
     await store.bind(second.id, binding);
     expect((await store.get(first.id)).state).toBe("cancelled");
     expect((await store.get(second.id)).state).toBe("pending");
+  });
+
+  test("a delayed bind cannot displace a newer cleanup with the same key", async () => {
+    const { store } = await makeStore(), binding = { cwd: "/tmp", host: "test", sessionId: "session-a" };
+    const older = await store.register({ argv: ["echo", "older"], key: "server" });
+    const newer = await store.register({ argv: ["echo", "newer"], key: "server" });
+    await store.bind(newer.id, binding);
+    expect((await store.bind(older.id, binding)).registration.state).toBe("cancelled");
+    expect((await store.closeAndClaim(binding))?.actionIds).toEqual([newer.id]);
+  });
+
+  test("a failed replacement write preserves the previous cleanup", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: "/tmp", host: "test", sessionId: "session-a" };
+    const signal = new AbortController().signal;
+    const { registration } = await store.registerAndBind({ argv: ["echo", "original"], key: "server" }, binding, signal);
+    const write = store.writeRegistration.bind(store);
+    store.writeRegistration = async record => {
+      if (record.id !== registration.id && record.state === "pending") throw new Error("replacement write failed");
+      await write(record);
+    };
+    await expect(store.registerAndBind({ argv: ["echo", "replacement"], key: "server" }, binding, signal)).rejects.toThrow("replacement write failed");
+    expect(JSON.parse(await readFile(join(root, "records", registration.id + ".json"), "utf8"))).toEqual(registration);
+    expect((await store.closeAndClaim(binding))?.actionIds).toEqual([registration.id]);
+  });
+
+  test("an interrupted replacement takes effect only once the successor is bound", async () => {
+    const { root, store } = await makeStore(), before = await makeStore(), after = await makeStore();
+    const binding = { cwd: "/tmp", host: "test", sessionId: "session-a" };
+    const first = await store.register({ argv: ["echo", "original"], key: "server" });
+    await store.bind(first.id, binding);
+    const next = await store.register({ argv: ["echo", "replacement"], key: "server" });
+    // Capture what a restarted worker sees on each side of the atomic write, before any finalization.
+    const write = store.writeRegistration.bind(store);
+    store.writeRegistration = async record => {
+      if (record.id !== next.id) return write(record);
+      await cp(join(root, "records"), join(before.root, "records"), { recursive: true });
+      await write(record);
+      await cp(join(root, "records"), join(after.root, "records"), { recursive: true });
+    };
+    await store.bind(next.id, binding);
+    expect(JSON.parse(await readFile(join(root, "records", first.id + ".json"), "utf8"))).not.toHaveProperty("replacementId");
+    expect((await before.store.closeAndClaim(binding))?.actionIds).toEqual([first.id]);
+    // Older workers claim every pending file without inspecting replacement links.
+    expect(JSON.parse(await readFile(join(after.root, "records", first.id + ".json"), "utf8")).state).toBe("cancelled");
+    expect((await after.store.closeAndClaim(binding))?.actionIds).toEqual([next.id]);
   });
 
   test("claims a session once under concurrent close calls", async () => {

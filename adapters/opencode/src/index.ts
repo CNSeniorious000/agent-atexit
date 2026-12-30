@@ -15,7 +15,10 @@ export default {
           const content = await definition.execute(input, {
             sessionID: context.sessionID, messageID: context.messageID, agent: context.agent, abort: context.signal,
             directory: ctx.location.directory, worktree: ctx.location.project.directory, metadata: () => {},
-            ask: async (request) => ctx.permission.assert({ sessionID: context.sessionID, agent: context.agent, action: request.permission, resources: request.patterns, save: request.always, metadata: request.metadata }),
+            ask: async (request) => ctx.permission.assert({
+              sessionID: context.sessionID, agent: context.agent, source: { type: "tool", messageID: context.messageID, id: context.id },
+              action: request.permission, resources: request.patterns, save: request.always, metadata: request.metadata,
+            }),
           });
           return { content: typeof content === "string" ? content : content.output };
         },

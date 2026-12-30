@@ -1,0 +1,7 @@
+# Hermes 0.21.6–1.0.x only. Merge this entry into config.yaml's existing hooks.
+hooks:
+  pre_tool_call:
+    - matcher: ^mcp__atexit__atexit_register$
+      command: env "AGENT_ATEXIT_STATE_DIR=${HERMES_HOME}/atexit" node "/absolute/path/to/agent-atexit/plugins/atexit/dist/hook.mjs"
+      timeout: 3
+      fail_closed: true

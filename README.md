@@ -3,7 +3,7 @@
 `agent-atexit` gives coding agents a small, explicit cleanup registry. An agent can register literal `argv` commands during a session, inspect or cancel them by capability ID, and have pending commands launched when the host's supported exit lifecycle fires.
 
 > [!WARNING]
-> Registering a command authorizes delayed execution with your user account's permissions. Host permissions apply at registration. Cleanup runs without a second prompt.
+> Registration authorizes the command to run later as your OS user without another prompt. Configure the [registration permission](SECURITY.md#registration-permissions) in your host. A host can allow calls silently.
 
 ## Tools
 
@@ -24,7 +24,7 @@ The core persists registrations before returning success, binds them to the host
 | Kimi Code | bundled MCP server | `SessionEnd` | `exit` and `archive`; `SIGHUP` emergency exit can bypass cleanup |
 | OpenCode | native plugin tools | plugin `dispose` and `session.deleted` | Instance unload and permanent session deletion, not a logical session-close event |
 | dsh | native `ctx.tools` tools | workspace archive or per-agent `ctx.effect` disposer | Web archive and Agent teardown; whole-process teardown has a five-second grace |
-| Hermes (experimental) | bundled MCP server and shell hooks | `on_session_finalize`, `on_session_delete` (archive/delete/prune) | Interactive `/quit` verified on 0.23.1; archive drains, delete closes ownership; [one-shot limitations](adapters/hermes/README.md) |
+| Hermes (experimental) | bundled MCP server and shell hooks | `on_session_finalize`, `on_session_delete` (archive/delete/prune/empty_sweep) | Interactive `/quit` verified on 0.23.1; archive drains, delete closes ownership; [one-shot limitations](adapters/hermes/README.md) |
 
 Every adapter hands claimed work to a detached worker immediately because host shutdown budgets are not long-command runtimes. `SIGKILL`, power loss, host bugs, and forceful process-tree termination can still prevent execution.
 
@@ -41,6 +41,12 @@ For local development:
 
 ```bash
 claude --plugin-dir ./plugins/atexit
+```
+
+To review registrations in Claude Code, merge this rule into `~/.claude/settings.json`. Use `deny` to block calls. Claude Code 2.1.352+ also supports [parameter rules](https://code.claude.com/docs/en/permissions#match-a-parameter-on-an-mcp-tool). For example, `mcp__plugin_atexit_atexit__atexit_register(argv:docker)` matches `docker` in any argument position.
+
+```json
+{ "permissions": { "ask": ["mcp__plugin_atexit_atexit__atexit_register"] } }
 ```
 
 ### Codex
@@ -62,6 +68,13 @@ Codex installs a cached copy. After local edits, rebuild and rerun `codex plugin
 
 Review and trust the bundled hooks with `/hooks`; Codex intentionally does not trust changed plugin hooks automatically.
 
+To request approval for registrations, set the plugin tool's policy in `~/.codex/config.toml` and start a new session. Use an interactive approval policy. In a read-only `codex exec` run with `approval_policy = "never"`, Codex rejects calls that require approval.
+
+```toml
+[plugins."atexit@agent-atexit".mcp_servers.atexit.tools.atexit_register]
+approval_mode = "prompt"
+```
+
 ### Kimi Code
 
 Inside Kimi Code, install the release ZIP and reload:
@@ -72,6 +85,14 @@ Inside Kimi Code, install the release ZIP and reload:
 ```
 
 Kimi installs plugins per user. The adapter stores state under `$KIMI_CODE_HOME/atexit/` because Kimi does not provide a plugin-specific writable data directory, and binds registrations to the current session through `PostToolUse`.
+
+Add this [tool rule](https://www.kimi.com/code/docs/en/kimi-code-cli/customization/mcp.html#tool-naming-and-permissions) to `$KIMI_CODE_HOME/config.toml` (default `~/.kimi-code/config.toml`) for interactive approval. Choose **Approve once** to review the next registration too. In Kimi Code 2.11.1, `kimi -p` allowed `ask` without prompting. Use `decision = "deny"` to block unattended registration.
+
+```toml
+[[permission.rules]]
+pattern = "mcp__plugin-atexit_atexit__atexit_register"
+decision = "ask"
+```
 
 ### OpenCode
 
@@ -104,7 +125,7 @@ OpenCode v1 (1.18.27+) still takes the checkout path through its own CLI:
 opencode plugin ./adapters/opencode -g
 ```
 
-Registration is immediate by default. Set `AGENT_ATEXIT_ASK=1` to ask through OpenCode's permission system before each registration.
+This checkout checks OpenCode's `atexit_register` permission for every registration, including replacements. **On npm v0.3.2, set `AGENT_ATEXIT_ASK=1` before starting OpenCode to enable the check.** The default build agent can allow calls silently. See [OpenCode permission rules](adapters/opencode/README.md#permissions) to require confirmation or deny registration.
 
 ### dsh
 
@@ -135,7 +156,7 @@ To require approval even in full access, add this override to the profile's `cor
 
 ### Hermes
 
-Merge the [Hermes configuration](adapters/hermes/config.yaml) and install the cleanup skill following [the adapter instructions](adapters/hermes/README.md). The configuration explicitly shares MCP/hook state and prevents Hermes from dropping overlapping lifecycle callbacks.
+Merge the [Hermes configuration](adapters/hermes/config.yaml) and install the cleanup skill following [the adapter instructions](adapters/hermes/README.md). Hermes 1.1+ checks each registration through `approvals.tools`. Hermes 0.21.6 through 1.0.x needs the [legacy approval hook](adapters/hermes/README.md#registration-permissions). Existing installs must update their configuration to enable the check.
 
 ## Development
 

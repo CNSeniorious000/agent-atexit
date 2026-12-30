@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -10,7 +10,6 @@ import { removeStateRoot } from "./state-root";
 const roots: string[] = [];
 
 afterEach(async () => {
-  delete process.env.AGENT_ATEXIT_ASK;
   delete process.env.AGENT_ATEXIT_STATE_DIR;
   await Promise.all(roots.splice(0).map(removeStateRoot));
 });
@@ -25,7 +24,7 @@ async function waitForFile(path: string): Promise<string> {
 }
 
 describe("OpenCode adapter", () => {
-  test("defaults to no approval, binds to ToolContext.sessionID, and drains on dispose", async () => {
+  test("checks permission at registration, binds to ToolContext.sessionID, and drains without asking again", async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-opencode-"));
     roots.push(root);
     process.env.AGENT_ATEXIT_STATE_DIR = root;
@@ -57,17 +56,18 @@ describe("OpenCode adapter", () => {
       sessionID: "session-a",
       worktree: root,
     } satisfies ToolContext;
-    const result = await hooks.tool!.atexit_register!.execute({ argv: ["node", "-e", `require('node:fs').writeFileSync(${JSON.stringify(output)}, 'done')`] }, context);
-    expect(approvals).toHaveLength(0);
+    const argv = ["node", "-e", `require('node:fs').writeFileSync(${JSON.stringify(output)}, 'done')`];
+    const result = await hooks.tool!.atexit_register!.execute({ argv }, context);
+    expect(approvals).toEqual([{ permission: "atexit_register", patterns: [JSON.stringify(argv)], always: [], metadata: { argv, cwd: root } }]);
     expect(JSON.parse(result as string)).toEqual({ registration_id: expect.any(String), state: "pending" });
     await hooks.dispose!();
     expect(await waitForFile(output)).toBe("done");
+    expect(approvals).toHaveLength(1);
   });
 
-  test("can ask before registering", async () => {
+  test("checks every replacement and preserves the original on denial or cancellation", async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-opencode-"));
     roots.push(root);
-    process.env.AGENT_ATEXIT_ASK = "1";
     process.env.AGENT_ATEXIT_STATE_DIR = root;
     const url = pathToFileURL(resolve(import.meta.dirname, "../dist/server.js"));
     url.searchParams.set("test", crypto.randomUUID());
@@ -76,12 +76,18 @@ describe("OpenCode adapter", () => {
     const approvals: unknown[] = [];
     const context = { abort: new AbortController().signal, agent: "build", ask: async (input: unknown) => { approvals.push(input); }, directory: root, messageID: "message-a", metadata: () => undefined, sessionID: "session-a", worktree: root } satisfies ToolContext;
     const argv = ["/usr/bin/true"], tools = hooks.tool!;
-    const registration = JSON.parse(await tools.atexit_register!.execute({ argv }, context) as string);
-    expect(approvals).toMatchObject([{ metadata: { argv, cwd: root } }]);
+    const input = { argv, key: "cleanup" }, register = tools.atexit_register!;
+    const registration = JSON.parse(await register.execute(input, context) as string);
+    const denied = { ...context, ask: async (request: unknown) => { approvals.push(request); throw new Error("permission denied"); } };
+    await expect(register.execute(input, denied)).rejects.toThrow("permission denied");
+    const abort = new AbortController();
+    await expect(register.execute({ ...input, cwd: tmpdir() }, { ...context, abort: abort.signal, ask: async request => { approvals.push(request); abort.abort(new Error("cancelled")); } })).rejects.toThrow("cancelled");
+    expect(await readdir(join(root, "records"))).toEqual([`${registration.registration_id}.json`]);
     const registration_ids = [registration.registration_id];
     expect(JSON.parse(await tools.atexit_list!.execute({ registration_ids }, context) as string)).toEqual({ registrations: [registration] });
-    expect(JSON.parse(await tools.atexit_list!.execute({ registration_ids, details: true }, context) as string)).toEqual({ registrations: [{ ...registration, argv, cwd: root, timeout_ms: 30000 }] });
+    expect(JSON.parse(await tools.atexit_list!.execute({ registration_ids, details: true }, context) as string)).toEqual({ registrations: [{ ...registration, ...input, cwd: root, timeout_ms: 30000 }] });
     expect(JSON.parse(await tools.atexit_cancel!.execute({ registration_id: registration.registration_id }, context) as string)).toEqual({ cancelled: true, state: "cancelled" });
+    expect(approvals).toMatchObject([root, root, tmpdir()].map(cwd => ({ metadata: { argv, cwd } })));
     await hooks.dispose!();
   });
 });

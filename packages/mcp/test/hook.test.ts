@@ -85,6 +85,22 @@ describe("portable lifecycle hook", () => {
     expect((await store.get(unrelated.id)).state).toBe("provisional");
   });
 
+  test("ignores registration IDs in failed MCP results without replacing approved cleanup", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agent-atexit-refusal-")); roots.push(root);
+    const store = new ActionStore(root);
+    for (const [host, tool_name] of [["claude-code", "mcp__plugin_atexit_atexit__atexit_register"], ["codex", "mcp__atexit__atexit_register"], ["kimi-code", "mcp__plugin-atexit_atexit__atexit_register"]] as const) {
+      const input = { cwd: root, session_id: host, hook_event_name: "PostToolUse", tool_name };
+      const registration = await store.register({ argv: ["echo", "approved"], key: "cleanup" });
+      await store.bind(registration.id, { cwd: root, host, sessionId: host });
+      const replacement = await store.register({ argv: ["echo", "rejected"], key: "cleanup" });
+      const error = { isError: true, content: [{ type: "text", text: JSON.stringify({ registration_id: replacement.id }) }] };
+      const output = host === "kimi-code" ? { client_type: "kimi_code_cli", tool_output: JSON.stringify(error) } : { tool_response: error };
+      await runHook(root, { ...input, ...output }, { PLUGIN_ROOT: host === "codex" ? root : undefined });
+      expect((await store.get(registration.id)).state).toBe("pending");
+      expect((await store.get(replacement.id)).state).toBe("provisional");
+    }
+  });
+
   test("quietly skips a registration record that no longer exists", async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-bind-missing-")); roots.push(root);
     const store = new ActionStore(root), registration = await store.register({ argv: ["echo", "removed"] });
@@ -141,6 +157,30 @@ describe("portable lifecycle hook", () => {
     const registration = await store.register({ argv: ["echo", "deferred"] });
     await runHook(root, { client_type: "kimi_code_cli", cwd: root, hook_event_name: "PostToolUse", session_id: "kimi-session", tool_output: JSON.stringify({ registration_id: registration.id }), tool_name: "mcp__plugin-atexit_atexit__atexit_register" });
     expect(await store.get(registration.id)).toMatchObject({ host: "kimi-code", state: "pending" });
+  });
+
+  test("legacy Hermes requests approval before registration and scopes saved grants to the exact cleanup", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agent-atexit-hermes-")); roots.push(root);
+    const common = { cwd: root, session_id: "hermes-session", hook_event_name: "pre_tool_call", tool_name: "mcp__atexit__atexit_register" };
+    const argv = ["echo", "one two", "a\nb"], check = async (tool_input: unknown) => JSON.parse(await runHook(root, { ...common, tool_input }));
+    const request = await check({ argv });
+    expect(request).toMatchObject({ action: "approve", message: expect.stringContaining(JSON.stringify({ argv, cwd: root })), rule_key: expect.stringMatching(/^atexit_register:[a-f0-9]{64}$/) });
+    expect(await check({ argv, cwd: root })).toEqual(request);
+    const variants = [{ argv: ["echo", "one", "two", "a\nb"] }, { argv, cwd: tmpdir() }, { argv, key: "replacement" }, { argv, timeout_ms: 1234 }];
+    for (const changed of await Promise.all(variants.map(check))) {
+      expect(changed.action).toBe("approve");
+      expect(changed.rule_key).not.toBe(request.rule_key);
+    }
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  test("legacy Hermes blocks incomplete registration requests and leaves list and cancel alone", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agent-atexit-hermes-")); roots.push(root);
+    const common = { cwd: root, session_id: "hermes-session", hook_event_name: "pre_tool_call", tool_name: "mcp__atexit__atexit_register" };
+    const incomplete = [{}, { tool_input: { argv: [] } }, { tool_input: { argv: ["echo"], cwd: "relative" } }, { session_id: "", tool_input: { argv: ["echo"] } }];
+    for (const output of await Promise.all(incomplete.map(input => runHook(root, { ...common, ...input })))) expect(JSON.parse(output).action).toBe("block");
+    for (const operation of ["list", "cancel"]) expect(await runHook(root, { ...common, tool_name: `mcp__atexit__atexit_${operation}` })).toBe("");
+    expect(await readdir(root)).toEqual([]);
   });
 
   for (const wrapped of [false, true]) test(`keeps Hermes cleanup across turns and finalizes it (wrapped: ${wrapped})`, async () => {

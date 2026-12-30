@@ -24,7 +24,7 @@ for (const lifecycle of ["dispose", "session.deleted"] as const) test(`native v2
       location: { directory: root, project: { directory: root } },
       tool: { transform: async (fn: any) => fn({ add: (tool: any) => tools.set(tool.name, tool) }) },
       session: { hook: async (name: string, fn: any) => hooks.set(name, fn) },
-      permission: { assert: async (request: unknown) => { permissions.push(request); } },
+      permission: { assert: async (request: unknown) => { permissions.push(request); if (permissions.length > 1) throw new Error("permission denied"); } },
       event: { async *subscribe({ signal }: { signal: AbortSignal }) {
         while (!signal.aborted) {
           const event = await new Promise(resolve => { send = resolve; signal.addEventListener("abort", () => resolve(null), { once: true }); });
@@ -34,22 +34,22 @@ for (const lifecycle of ["dispose", "session.deleted"] as const) test(`native v2
     });
     expect([...tools.keys()].sort()).toEqual(["atexit_cancel", "atexit_list", "atexit_register"]);
     expect(tools.get("atexit_register").options).toEqual({ codemode: false });
-    const context = { sessionID: "session-a", messageID: "message-a", agent: "build", signal: new AbortController().signal };
+    const context = { sessionID: "session-a", messageID: "message-a", id: "call-a", agent: "build", signal: new AbortController().signal };
     const output = root + "/done";
-    process.env.AGENT_ATEXIT_ASK = "1";
-    const result = await tools.get("atexit_register").execute({ argv: ["node", "-e", `require('fs').writeFileSync(${JSON.stringify(output)}, 'done')`] }, context);
-    delete process.env.AGENT_ATEXIT_ASK;
+    const argv = ["node", "-e", `require('fs').appendFileSync(${JSON.stringify(output)}, 'done')`], register = tools.get("atexit_register");
+    const result = await register.execute({ argv, key: "cleanup" }, context);
     expect(JSON.parse(result.content).state).toBe("pending");
-    expect(permissions).toMatchObject([{ sessionID: "session-a", action: "atexit_register" }]);
+    expect(permissions).toEqual([{ sessionID: "session-a", agent: "build", action: "atexit_register", resources: [JSON.stringify(argv)], metadata: { argv, cwd: root }, save: [], source: { type: "tool", messageID: "message-a", id: "call-a" } }]);
+    await expect(register.execute({ argv: ["node", "--version"], key: "cleanup" }, { ...context, id: "call-b" })).rejects.toThrow("permission denied");
     const event = { system: [] }; await hooks.get("context")(event); expect(JSON.stringify(event)).toContain("Cancel only after an earlier result proves that exact target released");
     if (lifecycle === "session.deleted") send({ type: lifecycle, data: { sessionID: "session-a" } });
     else await cleanup();
     for (let i = 0; i < 100 && !await Bun.file(output).exists(); i++) await Bun.sleep(20);
     expect(await readFile(output, "utf8")).toBe("done");
     if (lifecycle === "session.deleted") await cleanup();
+    expect(permissions).toHaveLength(2);
   } finally {
     if (saved === undefined) delete process.env.AGENT_ATEXIT_STATE_DIR; else process.env.AGENT_ATEXIT_STATE_DIR = saved;
-    delete process.env.AGENT_ATEXIT_ASK;
     await removeStateRoot(root);
   }
 });
