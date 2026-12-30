@@ -3,7 +3,7 @@
 `agent-atexit` gives coding agents a small, explicit cleanup registry. An agent can register literal `argv` commands during a session, inspect or cancel them by capability ID, and have pending commands launched when the host's supported exit lifecycle fires.
 
 > [!WARNING]
-> Registering a command authorizes delayed execution with your user account's permissions. Host permissions apply at registration. Cleanup runs without a second prompt.
+> Registration authorizes the command to run later as your OS user without another prompt. Configure the [registration permission](SECURITY.md#registration-permissions) in your host. A host can allow calls silently.
 
 ## Tools
 
@@ -43,6 +43,12 @@ For local development:
 claude --plugin-dir ./plugins/atexit
 ```
 
+To review registrations in Claude Code, merge this rule into `~/.claude/settings.json`. Use `deny` to block calls. Claude Code 2.1.352+ also supports [parameter rules](https://code.claude.com/docs/en/permissions#match-a-parameter-on-an-mcp-tool). For example, `mcp__plugin_atexit_atexit__atexit_register(argv:docker)` matches `docker` in any argument position.
+
+```json
+{ "permissions": { "ask": ["mcp__plugin_atexit_atexit__atexit_register"] } }
+```
+
 ### Codex
 
 ```bash
@@ -62,6 +68,13 @@ Codex installs a cached copy. After local edits, rebuild and rerun `codex plugin
 
 Review and trust the bundled hooks with `/hooks`; Codex intentionally does not trust changed plugin hooks automatically.
 
+To request approval for registrations, set the plugin tool's policy in `~/.codex/config.toml` and start a new session. Use an interactive approval policy. In a read-only `codex exec` run with `approval_policy = "never"`, Codex rejects calls that require approval.
+
+```toml
+[plugins."atexit@agent-atexit".mcp_servers.atexit.tools.atexit_register]
+approval_mode = "prompt"
+```
+
 ### Kimi Code
 
 Inside Kimi Code, install the release ZIP and reload:
@@ -72,6 +85,14 @@ Inside Kimi Code, install the release ZIP and reload:
 ```
 
 Kimi installs plugins per user. The adapter stores state under `$KIMI_CODE_HOME/atexit/` because Kimi does not provide a plugin-specific writable data directory, and binds registrations to the current session through `PostToolUse`.
+
+Add this [tool rule](https://www.kimi.com/code/docs/en/kimi-code-cli/customization/mcp.html#tool-naming-and-permissions) to `$KIMI_CODE_HOME/config.toml` (default `~/.kimi-code/config.toml`) for interactive approval. Choose **Approve once** to review the next registration too. In Kimi Code 2.11.1, `kimi -p` allowed `ask` without prompting. Use `decision = "deny"` to block unattended registration.
+
+```toml
+[[permission.rules]]
+pattern = "mcp__plugin-atexit_atexit__atexit_register"
+decision = "ask"
+```
 
 ### OpenCode
 
@@ -104,7 +125,7 @@ OpenCode v1 (1.18.27+) still takes the checkout path through its own CLI:
 opencode plugin ./adapters/opencode -g
 ```
 
-Every registration, including a replacement, checks OpenCode's `atexit_register` permission. The old `AGENT_ATEXIT_ASK` switch is no longer needed. The default build agent can allow calls silently. See [OpenCode permission rules](adapters/opencode/README.md#permissions) to require confirmation or deny registration.
+This checkout checks OpenCode's `atexit_register` permission for every registration, including replacements. **On npm v0.3.2, set `AGENT_ATEXIT_ASK=1` before starting OpenCode to enable the check.** The default build agent can allow calls silently. See [OpenCode permission rules](adapters/opencode/README.md#permissions) to require confirmation or deny registration.
 
 ### dsh
 

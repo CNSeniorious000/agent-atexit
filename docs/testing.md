@@ -15,6 +15,20 @@ Claude, Codex, Kimi and Hermes share the portable MCP/hook implementation. Their
 
 CI runs on pull requests and pushes to `main`, avoiding duplicate branch-push runs. Test jobs use read-only repository permissions, explicit runtimes, bounded timeouts and independent matrix failures. Build/setup actions are pinned to commit SHAs with version comments for Renovate. The separately maintained review workflow intentionally tracks `promplate/code-review@main`.
 
+## Registration permissions
+
+Native checks on macOS, 2026-12-30. The CLIs used isolated profiles and a local provider returning scripted tool calls. A second call tried to replace an approved command under the same `key`. After refusal, the first command appended one byte to a marker and the replacement wrote nothing. These checks exercise host policy and lifecycle behavior. They do not measure how a model chooses commands.
+
+| Host | Check |
+| --- | --- |
+| OpenCode 1.19.6 and 2.7.0 | Allowed the first `argv` and denied the second by resource pattern. With the same rules, the v0.3.2 adapter ran the replacement. |
+| Claude Code 2.1.358 | Matched a `deny` rule against one element of `argv` and ran the original on CLI exit. |
+| Codex 0.180.0 | Trusted the test plugin's hooks, accepted and declined separate MCP requests through `app-server`, then archived the thread. |
+| Kimi Code 2.11.1 | Answered two ACP `session/request_permission` requests and closed the session. Separately, `kimi -p` honored `deny` but silently allowed `ask` and left cleanup pending. |
+| Hermes 0.23.1 and 1.1.1 | Called the native dispatcher, MCP server and shell hooks with scripted approval decisions, then invoked `on_session_finalize`. Both legacy `pre_tool_call` and native `approvals.tools` reused a session grant for identical arguments and asked again when `argv` changed. |
+
+Separately, dsh 0.4.0-rc.1 headless with `--approval-policy never` refused registration in `read-only`, ran an approved cleanup in full access, and refused it in full access with `ask: true`.
+
 ## Native smoke results
 
 Manual checks on macOS, 2026-11-14, using this branch's built adapters and real model/tool calls:

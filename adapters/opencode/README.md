@@ -20,7 +20,9 @@ Commands run as your OS user without a second prompt. Forced shutdown can skip c
 
 ## Permissions
 
-Every registration and replacement checks `atexit_register` through OpenCode. The resource is the JSON-encoded `argv` array. The request includes the effective working directory in its metadata. A denial leaves the previous cleanup in place. No environment switch is required.
+Every registration and replacement checks `atexit_register` through OpenCode. The resource is the JSON-encoded `argv` array. The request includes the effective working directory in its metadata. A denial leaves the previous cleanup in place.
+
+The check is always on in this checkout. **The v0.3.2 release requires `AGENT_ATEXIT_ASK=1` in OpenCode's environment to enable it.**
 
 To ask before registering, add this rule after broader rules in [OpenCode v2](https://opencode.ai/docs/permissions/):
 
