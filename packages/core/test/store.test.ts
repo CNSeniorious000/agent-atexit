@@ -132,7 +132,8 @@ describe("ActionStore", () => {
       const ready = await Promise.race([reader.read(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("child did not bind cleanup")), 2_000); })]);
       reader.releaseLock(); clearTimeout(timer);
       const id = new TextDecoder().decode(ready.value).trim(), live = { ...binding, generation: "live" };
-      expect((await store.get(id)).generationOwner?.pid).toBe(child.pid);
+      const registration = await store.get(id), { pid, hostname } = registration.generationOwner!;
+      expect(pid).toBe(child.pid);
       await store.openSession(live);
       expect(await store.closeAndClaim(live)).toBeUndefined();
       expect((await store.get(id)).state).toBe("pending");
@@ -140,6 +141,12 @@ describe("ActionStore", () => {
       const resumed = { ...binding, generation: "resumed" };
       await store.openSession(resumed);
       expect(await store.closeAndClaim(live)).toBeUndefined();
+      // A PID missing here may still be live in another namespace with the same hostname.
+      for (const generationOwner of [{ pid, hostname }, { pid, hostname, scope: "0".repeat(64) }]) {
+        await store.writeRegistration({ ...registration, generationOwner });
+        expect(await store.closeAndClaim(resumed)).toBeUndefined();
+      }
+      await store.writeRegistration(registration);
       const run = await store.closeAndClaim(resumed);
       expect(run?.actionIds).toEqual([id]);
       expect(await store.closeAndClaim(resumed)).toBeUndefined();

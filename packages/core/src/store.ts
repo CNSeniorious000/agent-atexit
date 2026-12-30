@@ -72,7 +72,7 @@ function processExited(pid: number): boolean {
 }
 
 function abandonedGeneration({ generationOwner: owner }: RegistrationRecord): boolean {
-  return !!owner && owner.hostname === hostname() && processExited(owner.pid);
+  return owner?.scope === scope && owner.hostname === hostname() && processExited(owner.pid);
 }
 
 function linuxHostId(): string {
@@ -83,7 +83,7 @@ function linuxHostId(): string {
   return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
 }
 
-function lockScope(): string {
+function ownerScope(): string {
   // Hostnames can repeat across machines, and containers can have disjoint PID namespaces on one machine.
   const hash = createHmac("sha256", "agent-atexit/lock-owner").update(`${process.platform}\0${hostname()}\0`);
   try {
@@ -94,7 +94,7 @@ function lockScope(): string {
   return randomBytes(32).toString("hex");
 }
 
-const scope = lockScope();
+const scope = ownerScope();
 
 function windowsBusy(error: unknown): boolean {
   return process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(errorCode(error) ?? "");
@@ -184,7 +184,7 @@ export class ActionStore {
       const superseded = order !== undefined && matches.some(record => record.createdSequence !== undefined && record.createdSequence > order);
       const replaced = superseded ? [] : matches;
       const now = new Date().toISOString();
-      const registration: RegistrationRecord = { ...current, ...(binding.generation === undefined ? {} : { generation: binding.generation, generationOwner: { pid: process.pid, hostname: hostname() } }), boundAt: now, cwd: current.cwd ?? binding.cwd, host: binding.host, sessionKey: key, ...(superseded ? { state: "cancelled", cancelledAt: now } : { state: "pending" }) };
+      const registration: RegistrationRecord = { ...current, ...(binding.generation === undefined ? {} : { generation: binding.generation, generationOwner: { pid: process.pid, hostname: hostname(), scope } }), boundAt: now, cwd: current.cwd ?? binding.cwd, host: binding.host, sessionKey: key, ...(superseded ? { state: "cancelled", cancelledAt: now } : { state: "pending" }) };
       signal?.throwIfAborted();
       // Older workers claim every pending file. Retire the old files first, but let get() recover them until the new binding commits.
       const staged: RegistrationRecord[] = [];

@@ -54,6 +54,8 @@ Kimi's workspace MCP connection is not session-scoped and tool calls carry no pr
 
 ### OpenCode
 
+When a resumed instance closes, it can recover pending commands from another generation only after the same host fingerprint and PID checks used for locks. Older generation owners without a fingerprint are ambiguous. Their commands stay pending on resume. This does not change how commands without a generation are claimed.
+
 The native tool context supplies `sessionID`, so no MCP binding bridge is needed. `Hooks.dispose()` means project/directory instance unload, not logical session end; a single instance can own multiple sessions. `session.deleted` means permanent deletion, while deprecated `session.idle` fires after turns and is never treated as exit. Desktop and attached/long-lived server paths can outlive a client, so the adapter does not claim full process-exit coverage.
 
 ### dsh
