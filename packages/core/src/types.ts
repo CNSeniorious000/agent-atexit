@@ -16,7 +16,7 @@ export interface SessionBinding {
 
 export interface RegistrationRecord {
   generation?: string;
-  generationOwner?: { pid: number; hostname: string };
+  generationOwner?: { pid: number; hostname: string; scope?: string };
   argv: [string, ...string[]];
   boundAt?: string;
   cancelledAt?: string;

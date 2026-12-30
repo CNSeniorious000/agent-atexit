@@ -18,7 +18,13 @@ If the worker cannot start, the adapter reports the spawn failure and attempts t
 
 ## Lock recovery
 
-Session and registration locks under `locks/` do not expire: directory age cannot distinguish a crashed owner from a paused one. Contention fails after two seconds rather than allowing overlapping owners. After a crash, stop **all** processes using the state directory before removing a confirmed abandoned directory under `locks/`; never remove it while a writer may still be active. Do not remove persistent run locks under `runs/`, which prevent replaying commands. Stop older plugin processes before upgrading: older writers can still evict locks based on age.
+Keep the state directory on a local filesystem that supports hard links. A session or registration lock is published by linking a complete `lock-owners/` marker into `locks/`. Only the public link holds the lock. A crash before publication or after release can leave an unused marker that blocks nothing.
+
+Locks never expire by age. A waiter can take over only if the owner matches the local host and the OS reports that its PID no longer exists. The fingerprint includes the hostname. Linux also checks the machine ID and PID namespace, falling back to same-boot recovery when the machine ID is unavailable. Other platforms include the nonzero MAC addresses of non-internal interfaces. If no usable fingerprint is available, recovery requires manual intervention.
+
+Renaming the exact marker prevents a delayed waiter from evicting a successor. The waiter then continues its original operation. A retried bind can finish a provisional registration. Session close claims only pending commands.
+
+Live or uncertain owners still cause a timeout after two seconds. Examples include reused PIDs, a changed host fingerprint and older lock directories without markers. Stop **all** processes sharing the state directory before manually removing a confirmed abandoned lock or upgrading from an older writer. Never remove persistent `runs/*.lock` files. They prevent replaying commands.
 
 ## MCP binding failures
 
@@ -47,6 +53,8 @@ Registrations and true reopen boundaries use permanent sequence tickets, not tim
 Kimi's workspace MCP connection is not session-scoped and tool calls carry no protocol-level session ID. The adapter uses Kimi's `PostToolUse` payload to bind the returned registration ID to the authoritative session ID without adding an approval prompt. `SessionStart` reopens ownership when resuming a finalized session ID. `SessionEnd` reports `exit` or `archive`. The TUI's emergency `SIGHUP` path can bypass cleanup, and non-interactive shutdown is separately bounded. Kimi 2.6.2's TUI passed native exit/resume checks; its `-p` mode omitted the plugin tools from the model schema in the [native smoke tests](testing.md#native-smoke-results).
 
 ### OpenCode
+
+When a resumed instance closes, it can recover pending commands from another generation only after the same host fingerprint and PID checks used for locks. Older generation owners without a fingerprint are ambiguous. Their commands stay pending on resume. This does not change how commands without a generation are claimed.
 
 The native tool context supplies `sessionID`, so no MCP binding bridge is needed. `Hooks.dispose()` means project/directory instance unload, not logical session end; a single instance can own multiple sessions. `session.deleted` means permanent deletion, while deprecated `session.idle` fires after turns and is never treated as exit. Desktop and attached/long-lived server paths can outlive a client, so the adapter does not claim full process-exit coverage.
 
