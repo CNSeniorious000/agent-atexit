@@ -130,13 +130,22 @@ export class ActionStore {
       const now = new Date().toISOString();
       const registration: RegistrationRecord = { ...current, ...(binding.generation === undefined ? {} : { generation: binding.generation, generationOwner: { pid: process.pid, hostname: hostname() } }), boundAt: now, cwd: current.cwd ?? binding.cwd, host: binding.host, sessionKey: key, ...(superseded ? { state: "cancelled", cancelledAt: now } : { state: "pending" }) };
       signal?.throwIfAborted();
-      // The new record's atomic write commits every link together. Until then the original cleanup stays pending.
-      for (const record of replaced) await this.writeRegistration({ ...record, replacementId: current.id });
-      if (replaced.length) signal?.throwIfAborted();
-      await this.writeRegistration(registration);
-      for (const record of replaced) {
-        // Keep old readers compatible. If this write fails, get() still honors the committed link.
-        await this.writeRegistration({ ...record, cancelledAt: now, state: "cancelled" }).catch(error => console.error("atexit: could not finalize replacement", record.id, error));
+      // Older workers claim every pending file. Retire the old files first, but let get() recover them until the new binding commits.
+      const staged: RegistrationRecord[] = [];
+      let committed = false;
+      try {
+        for (const record of replaced) {
+          await this.writeRegistration({ ...record, state: "cancelled", cancelledAt: now, replacementId: current.id });
+          staged.push(record);
+        }
+        signal?.throwIfAborted();
+        await this.writeRegistration(registration);
+        committed = true;
+      } finally {
+        // Remove the temporary links and restore plain pending files on failure. A remaining link is safe to read.
+        for (const record of staged) {
+          await this.writeRegistration(committed ? { ...record, state: "cancelled", cancelledAt: now } : record).catch(error => console.error("atexit: could not finalize replacement", record.id, error));
+        }
       }
       if (!late) return { registration };
       const lateRun = await this.claimPendingLocked(key, binding.host, current.id);
@@ -221,10 +230,13 @@ export class ActionStore {
   async get(id: string): Promise<RegistrationRecord> {
     try {
       const { replacementId, ...record } = await readJson<StoredRegistration>(this.recordPath(id));
-      if (replacementId && record.state === "pending") {
+      if (replacementId && record.state === "cancelled") {
         // A failed write leaves the successor absent (native) or provisional (MCP). Read one hop only.
         const next = await readJson<RegistrationRecord>(this.recordPath(replacementId)).catch(error => { if (errorCode(error) !== "ENOENT") throw error; });
-        if (next?.boundAt && next.sessionKey === record.sessionKey && next.key === record.key) return { ...record, state: "cancelled", cancelledAt: next.boundAt };
+        if (!next?.boundAt || next.sessionKey !== record.sessionKey || next.key !== record.key) {
+          delete record.cancelledAt;
+          record.state = "pending";
+        }
       }
       return record;
     } catch (error) {
