@@ -9,6 +9,8 @@ import type { BindResult, CancelResult, RegisterInput, RegistrationRecord, RunRe
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1_000;
 
+type StoredRegistration = RegistrationRecord & { replacementId?: string };
+
 interface SessionRecord {
   generation?: string;
   openOrder?: number;
@@ -120,12 +122,22 @@ export class ActionStore {
       // An archive keeps ownership open, so a registration created before it but bound after it (hooks are separate
       // processes) would otherwise stay pending forever.
       const late = Boolean(session?.closedAt) || (binding.generation !== undefined && session?.generation !== binding.generation) || (session?.openedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.openedSequence) || (session?.archivedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.archivedSequence);
-      const replaced = current.key && current.createdSequence !== undefined && !late ? (await this.list()).filter(record => record.id !== current.id && record.sessionKey === key && record.key === current.key && record.state === "pending") : [];
-      // Once replacement starts, finish both writes under the session lock.
+      const order = current.createdSequence;
+      const matches = current.key && order !== undefined && !late ? (await this.list()).filter(record => record.id !== current.id && record.sessionKey === key && record.key === current.key && record.state === "pending") : [];
+      // Binding can run out of order. An earlier call must never evict a newer pending command.
+      const superseded = order !== undefined && matches.some(record => record.createdSequence !== undefined && record.createdSequence > order);
+      const replaced = superseded ? [] : matches;
+      const now = new Date().toISOString();
+      const registration: RegistrationRecord = { ...current, ...(binding.generation === undefined ? {} : { generation: binding.generation, generationOwner: { pid: process.pid, hostname: hostname() } }), boundAt: now, cwd: current.cwd ?? binding.cwd, host: binding.host, sessionKey: key, ...(superseded ? { state: "cancelled", cancelledAt: now } : { state: "pending" }) };
       signal?.throwIfAborted();
-      for (const record of replaced) await this.writeRegistration({ ...record, cancelledAt: new Date().toISOString(), state: "cancelled" });
-      const registration: RegistrationRecord = { ...current, ...(binding.generation === undefined ? {} : { generation: binding.generation, generationOwner: { pid: process.pid, hostname: hostname() } }), boundAt: new Date().toISOString(), cwd: current.cwd ?? binding.cwd, host: binding.host, sessionKey: key, state: "pending" };
+      // The new record's atomic write commits every link together. Until then the original cleanup stays pending.
+      for (const record of replaced) await this.writeRegistration({ ...record, replacementId: current.id });
+      if (replaced.length) signal?.throwIfAborted();
       await this.writeRegistration(registration);
+      for (const record of replaced) {
+        // Keep old readers compatible. If this write fails, get() still honors the committed link.
+        await this.writeRegistration({ ...record, cancelledAt: now, state: "cancelled" }).catch(error => console.error("atexit: could not finalize replacement", record.id, error));
+      }
       if (!late) return { registration };
       const lateRun = await this.claimPendingLocked(key, binding.host, current.id);
       return { registration: await this.get(current.id), ...(lateRun === undefined ? {} : { lateRun }) };
@@ -208,7 +220,13 @@ export class ActionStore {
 
   async get(id: string): Promise<RegistrationRecord> {
     try {
-      return await readJson<RegistrationRecord>(this.recordPath(id));
+      const { replacementId, ...record } = await readJson<StoredRegistration>(this.recordPath(id));
+      if (replacementId && record.state === "pending") {
+        // A failed write leaves the successor absent (native) or provisional (MCP). Read one hop only.
+        const next = await readJson<RegistrationRecord>(this.recordPath(replacementId)).catch(error => { if (errorCode(error) !== "ENOENT") throw error; });
+        if (next?.boundAt && next.sessionKey === record.sessionKey && next.key === record.key) return { ...record, state: "cancelled", cancelledAt: next.boundAt };
+      }
+      return record;
     } catch (error) {
       if (errorCode(error) === "ENOENT") throw Object.assign(new Error(`unknown registration: ${id}`), { code: "REGISTRATION_NOT_FOUND" });
       throw error;
@@ -230,7 +248,7 @@ export class ActionStore {
     await atomicWrite(this.runPath(run.id), run);
   }
 
-  async writeRegistration(registration: RegistrationRecord): Promise<void> {
+  async writeRegistration(registration: StoredRegistration): Promise<void> {
     await atomicWrite(this.recordPath(registration.id), registration);
   }
 

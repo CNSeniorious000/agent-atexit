@@ -197,6 +197,42 @@ describe("ActionStore", () => {
     expect((await store.get(second.id)).state).toBe("pending");
   });
 
+  test("a delayed bind cannot displace a newer cleanup with the same key", async () => {
+    const { store } = await makeStore(), binding = { cwd: "/tmp", host: "test", sessionId: "session-a" };
+    const older = await store.register({ argv: ["echo", "older"], key: "server" });
+    const newer = await store.register({ argv: ["echo", "newer"], key: "server" });
+    await store.bind(newer.id, binding);
+    expect((await store.bind(older.id, binding)).registration.state).toBe("cancelled");
+    expect((await store.closeAndClaim(binding))?.actionIds).toEqual([newer.id]);
+  });
+
+  test("a failed replacement write preserves the previous cleanup", async () => {
+    const { store } = await makeStore(), binding = { cwd: "/tmp", host: "test", sessionId: "session-a" };
+    const signal = new AbortController().signal;
+    const { registration } = await store.registerAndBind({ argv: ["echo", "original"], key: "server" }, binding, signal);
+    const write = store.writeRegistration.bind(store);
+    store.writeRegistration = async record => {
+      if (record.id !== registration.id && record.state === "pending") throw new Error("replacement write failed");
+      await write(record);
+    };
+    await expect(store.registerAndBind({ argv: ["echo", "replacement"], key: "server" }, binding, signal)).rejects.toThrow("replacement write failed");
+    expect((await store.get(registration.id)).state).toBe("pending");
+    expect((await store.closeAndClaim(binding))?.actionIds).toEqual([registration.id]);
+  });
+
+  test("an interrupted replacement takes effect only once the successor is bound", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: "/tmp", host: "test", sessionId: "session-a" };
+    const first = await store.register({ argv: ["echo", "original"], key: "server" });
+    const { registration } = await store.bind(first.id, binding);
+    const next = await store.register({ argv: ["echo", "replacement"], key: "server" });
+    await store.writeRegistration({ ...registration, replacementId: next.id });
+    expect((await store.get(first.id)).state).toBe("pending");
+    await store.writeRegistration({ ...next, state: "pending", boundAt: new Date().toISOString(), host: binding.host, sessionKey: sessionKey(binding.host, binding.sessionId) });
+    const recovered = new ActionStore(root);
+    expect((await recovered.get(first.id)).state).toBe("cancelled");
+    expect((await recovered.closeAndClaim(binding))?.actionIds).toEqual([next.id]);
+  });
+
   test("claims a session once under concurrent close calls", async () => {
     const { store } = await makeStore();
     const binding = { cwd: "/tmp", host: "test", sessionId: "session-a" };
