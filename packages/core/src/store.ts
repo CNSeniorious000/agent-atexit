@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { readlinkSync } from "node:fs";
-import { chmod, lstat, mkdir, open, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { readFileSync, readlinkSync } from "node:fs";
+import { chmod, link, lstat, mkdir, open, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import { hostname } from "node:os";
+import { hostname, networkInterfaces } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { sessionKey } from "./paths.ts";
 import type { BindResult, CancelResult, RegisterInput, RegistrationRecord, RunRecord, SessionBinding } from "./types.ts";
@@ -36,11 +36,15 @@ async function atomicWrite(path: string, value: unknown): Promise<void> {
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
   await chmod(temporary, 0o600);
+  // Never unlink the destination. Readers need an atomic snapshot.
+  await retryWindowsBusy(() => rename(temporary, path));
+}
+
+async function retryWindowsBusy(operation: () => Promise<void>): Promise<void> {
   for (let attempt = 0; ; attempt++) {
-    try { await rename(temporary, path); break; }
+    try { return await operation(); }
     catch (error) {
-      // Windows readers can briefly block replacement. Never unlink the destination: readers need an atomic snapshot.
-      if (process.platform !== "win32" || !["EPERM", "EACCES", "EBUSY"].includes(errorCode(error) ?? "") || attempt === 20) throw error;
+      if (!windowsBusy(error) || attempt === 20) throw error;
       await delay(25);
     }
   }
@@ -62,7 +66,7 @@ function sortRegistrations(registrations: RegistrationRecord[]): RegistrationRec
 
 function processExited(pid: number): boolean {
   // PID reuse and permission errors are ambiguous. Only ESRCH proves the owner is gone.
-  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > (process.platform === "win32" ? 0xffffffff : 0x7fffffff)) return false;
   try { process.kill(pid, 0); return false; }
   catch (error) { return errorCode(error) === "ESRCH"; }
 }
@@ -72,32 +76,42 @@ function abandonedGeneration({ generationOwner: owner }: RegistrationRecord): bo
 }
 
 function lockScope(): string {
-  // Containers can share a hostname while their PIDs are invisible to one another.
-  const hash = createHash("sha256").update(hostname());
-  if (process.platform === "linux") {
-    try { hash.update(readlinkSync("/proc/self/ns/pid")); }
-    catch { return randomBytes(32).toString("hex"); } // No comparable namespace, so never take over another process's lock.
-  }
-  return hash.digest("hex");
+  // Hostnames can repeat across machines, and containers can have disjoint PID namespaces on one machine.
+  const hash = createHash("sha256").update(`${process.platform}\0${hostname()}\0`);
+  try {
+    if (process.platform === "linux") return hash.update(readFileSync("/proc/sys/kernel/random/boot_id")).update(readlinkSync("/proc/self/ns/pid")).digest("hex");
+    const addresses = Object.values(networkInterfaces()).flatMap(entries => entries?.filter(n => !n.internal && n.mac !== "00:00:00:00:00:00").map(n => n.mac) ?? []);
+    if (addresses.length) return hash.update([...new Set(addresses)].sort().join(",")).digest("hex");
+  } catch { /* Without a comparable process namespace, only manual recovery is safe. */ }
+  return randomBytes(32).toString("hex");
 }
 
 const scope = lockScope();
 
-async function takeAbandonedLock(path: string, marker: string): Promise<boolean> {
+function windowsBusy(error: unknown): boolean {
+  return process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(errorCode(error) ?? "");
+}
+
+async function takeAbandonedLock(directory: string, path: string, marker: string): Promise<string | undefined> {
   try {
-    if (!(await lstat(path)).isDirectory()) return false;
-    const owners = await readdir(path, { withFileTypes: true });
-    const owner = owners[0];
-    if (owners.length !== 1 || !owner?.isDirectory()) return false;
-    const match = /^([a-f0-9]{64})\.([1-9]\d*)\.[a-f0-9]{32}$/.exec(owner.name);
-    if (!match || match[1] !== scope || !processExited(Number(match[2]))) return false;
-    // Only one waiter can rename this exact marker. A later acquisition always has a fresh nonce,
-    // even if the PID is reused, so a delayed waiter cannot remove a successor's lock.
-    await rename(join(path, owner.name), marker);
-    return true;
+    // Older locks are directories with no owner information. Never replace one, even when empty.
+    const lock = await lstat(path, { bigint: true });
+    if (!lock.isFile() || lock.size !== 32n) return;
+    const id = await readFile(path, "utf8");
+    if (!/^[a-f0-9]{32}$/.test(id)) return;
+    const owners = (await readdir(directory)).filter(name => name.startsWith(`${id}.`));
+    if (owners.length !== 1) return;
+    const match = /^([a-f0-9]{64})\.([1-9]\d*)\.[a-f0-9]{32}$/.exec(owners[0]!.slice(id.length + 1));
+    if (!match || match[1] !== scope || !processExited(Number(match[2]))) return;
+    // The owner might have unlinked the public name before exiting. Check the two links after ESRCH.
+    const previous = join(directory, owners[0]!), next = join(directory, `${id}.${marker}`);
+    const owner = await lstat(previous, { bigint: true });
+    if (owner.nlink !== 2n || owner.dev !== lock.dev || owner.ino !== lock.ino) return;
+    // Only one waiter can rename the exact marker it inspected, even across PID reuse.
+    await rename(previous, next);
+    return next;
   } catch (error) {
-    if (errorCode(error) === "ENOENT") return false;
-    throw error;
+    if (errorCode(error) !== "ENOENT" && !windowsBusy(error)) throw error;
   }
 }
 
@@ -109,7 +123,7 @@ export class ActionStore {
   }
 
   async init(): Promise<void> {
-    await Promise.all(["records", "runs", "locks", "sessions", "logs"].map((directory) => mkdir(join(this.root, directory), { recursive: true, mode: 0o700 })));
+    await Promise.all(["records", "runs", "locks", "lock-owners", "sessions", "logs"].map((directory) => mkdir(join(this.root, directory), { recursive: true, mode: 0o700 })));
     await chmod(this.root, 0o700);
   }
 
@@ -367,26 +381,29 @@ export class ActionStore {
 
   private async withLock<T>(name: string, operation: () => Promise<T>): Promise<T> {
     const path = join(this.root, "locks", name);
-    const marker = join(path, `${scope}.${process.pid}.${randomBytes(16).toString("hex")}`);
+    const id = randomBytes(16).toString("hex"), marker = `${scope}.${process.pid}.${id}`;
+    const directory = join(this.root, "lock-owners"), candidate = join(directory, `${id}.${marker}`);
     const startedAt = Date.now();
-    let created = false;
-    while (true) {
-      try {
-        await mkdir(path, { mode: 0o700 });
-        created = true;
-        break;
-      } catch (error) {
-        if (errorCode(error) !== "EEXIST") throw error;
-        if (Date.now() - startedAt > 2_000) throw new Error(`timed out waiting for lock: ${name}`);
-        if (await takeAbandonedLock(path, marker)) break;
-        await delay(10);
-      }
-    }
+    let owned: string | undefined;
+    await writeFile(candidate, id, { flag: "wx", mode: 0o600 });
     try {
-      if (created) await mkdir(marker, { mode: 0o700 });
+      while (!owned) {
+        try {
+          // link publishes the complete marker atomically and cannot replace an existing lock.
+          await link(candidate, path);
+          owned = candidate;
+        } catch (error) {
+          if (errorCode(error) !== "EEXIST" && !windowsBusy(error)) throw error;
+          if (Date.now() - startedAt > 2_000) throw new Error(`timed out waiting for lock: ${name}`);
+          owned = await takeAbandonedLock(directory, path, marker);
+          if (!owned) await delay(10);
+        }
+      }
+      if (owned !== candidate) await retryWindowsBusy(() => unlink(candidate));
       return await operation();
     } finally {
-      await rm(path, { force: true, recursive: true });
+      if (owned) await retryWindowsBusy(() => unlink(path));
+      await retryWindowsBusy(() => unlink(owned ?? candidate));
     }
   }
 

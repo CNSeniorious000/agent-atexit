@@ -18,9 +18,11 @@ If the worker cannot start, the adapter reports the spawn failure and attempts t
 
 ## Lock recovery
 
-Session and registration locks under `locks/` never expire by age. A waiter can take over a lock only when its owner marker matches the local hostname and PID namespace (on Linux) and the OS reports that the PID no longer exists. The waiter atomically renames that exact marker, so a delayed waiter cannot evict a successor. Recovery does not bind a provisional registration or replay a command.
+Keep the state directory on a local filesystem that supports hard links. A session or registration lock is published by linking a complete `lock-owners/` marker into `locks/`. Only the public link holds the lock. A crash before publication or after release can leave an unused marker that blocks nothing.
 
-Live or uncertain owners still cause a timeout after two seconds. This includes reused PIDs and locks without a marker, such as those left by older versions. Stop **all** processes sharing the state directory before manually removing a confirmed abandoned lock or upgrading from an older writer. Never remove persistent `runs/*.lock` files. They prevent replaying commands.
+Locks never expire by age. A waiter can take over only if the owner matches the local host and the OS reports that its PID no longer exists. The host check includes the boot ID and PID namespace on Linux and a hash of network addresses on other platforms. Renaming the exact marker prevents a delayed waiter from evicting a successor. The waiter then continues its original operation. A retried bind can finish a provisional registration. Session close claims only pending commands.
+
+Live or uncertain owners still cause a timeout after two seconds. Examples include reused PIDs, a changed host fingerprint and older lock directories without markers. Stop **all** processes sharing the state directory before manually removing a confirmed abandoned lock or upgrading from an older writer. Never remove persistent `runs/*.lock` files. They prevent replaying commands.
 
 ## MCP binding failures
 

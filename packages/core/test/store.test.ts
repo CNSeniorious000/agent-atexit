@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { cp, link, mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ActionStore, executeRun, sessionKey } from "../src/index.ts";
@@ -37,12 +37,17 @@ describe("ActionStore", () => {
     const foreign = `${"0".repeat(64)}.2147483647.${"1".repeat(32)}`;
     await Promise.all([undefined, foreign, "malformed"].map(async marker => {
       const { id } = await store.register({ argv: ["echo", "pending"] }), path = join(root, "locks", `record-${id}`);
-      await mkdir(path);
-      if (marker) await mkdir(join(path, marker));
+      const token = id.replaceAll("-", "");
+      if (marker) {
+        const owner = join(root, "lock-owners", `${token}.${marker}`);
+        await writeFile(owner, token);
+        await link(owner, path);
+      } else await mkdir(path);
       const old = new Date(Date.now() - 60_000); await utimes(path, old, old);
       await expect(store.cancel(id)).rejects.toThrow("timed out waiting for lock");
       expect((await store.get(id)).state).toBe("provisional");
-      expect(await readdir(path)).toEqual(marker ? [marker] : []);
+      if (marker) expect(await readFile(path, "utf8")).toBe(token);
+      else expect(await readdir(path)).toEqual([]);
     }));
   });
 
@@ -72,6 +77,7 @@ describe("ActionStore", () => {
     expect(writes).toBe(1);
     expect((await store.get(id)).state).toBe("pending");
     expect(await readdir(join(root, "locks"))).toEqual([]);
+    expect(await readdir(join(root, "lock-owners"))).toEqual([]);
   });
 
   test("lists and claims by registration sequence when timestamps tie or the clock moves backward", async () => {
