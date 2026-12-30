@@ -7,7 +7,7 @@ Let [OpenCode](https://opencode.ai) agents register cleanup commands for tempora
 For OpenCode v2, run
 
 ```bash
-opencode plugin add @agent-atexit/opencode@0.3.2
+opencode plugin add @agent-atexit/opencode@0.3.3
 ```
 
 Restart OpenCode, check `opencode plugin list` for `agent-atexit.opencode`, then open a new session to pick up the tools. For OpenCode v1 (1.18.27+) or a local build, follow the [checkout instructions](https://github.com/CNSeniorious000/agent-atexit#opencode).
@@ -22,7 +22,7 @@ Commands run as your OS user without a second prompt. Forced shutdown can skip c
 
 Every registration and replacement checks `atexit_register` through OpenCode. The resource is the JSON-encoded `argv` array. The request includes the effective working directory in its metadata. A denial leaves the previous cleanup in place.
 
-The check is always on in this checkout. **The v0.3.2 release requires `AGENT_ATEXIT_ASK=1` in OpenCode's environment to enable it.**
+The check is always on starting in v0.3.3. On v0.3.2, set `AGENT_ATEXIT_ASK=1` before starting OpenCode to enable it.
 
 To ask before registering, add this rule after broader rules in [OpenCode v2](https://opencode.ai/docs/permissions/):
 
