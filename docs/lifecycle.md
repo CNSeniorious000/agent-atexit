@@ -22,7 +22,7 @@ Keep the state directory on a local filesystem that supports hard links. A sessi
 
 Locks never expire by age. A waiter can take over only if the owner matches the local host and the OS reports that its PID no longer exists. The fingerprint includes the hostname. Linux also checks the machine ID and PID namespace, falling back to same-boot recovery when the machine ID is unavailable. Other platforms include the nonzero MAC addresses of non-internal interfaces. If no usable fingerprint is available, recovery requires manual intervention.
 
-Renaming the exact marker prevents a delayed waiter from evicting a successor. The waiter then continues its original operation. A retried bind can finish a provisional registration. Session close claims only pending commands.
+Waiters compete to link their marker into one successor slot per abandoned owner. If a successor also exits, the next waiter follows the chain. The winner checks that the public lock still has the original ID before continuing. A retried bind can finish a provisional registration. Session close claims only pending commands.
 
 Live or uncertain owners still cause a timeout after two seconds. Examples include reused PIDs, a changed host fingerprint and older lock directories without markers. Stop **all** processes sharing the state directory before manually removing a confirmed abandoned lock or upgrading from an older writer. Never remove persistent `runs/*.lock` files. They prevent replaying commands.
 
