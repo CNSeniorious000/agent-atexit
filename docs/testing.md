@@ -22,6 +22,7 @@ Native checks on macOS, 2026-12-30. The CLIs used isolated profiles and a local 
 | Host | Check |
 | --- | --- |
 | OpenCode 1.19.6 and 2.7.0 | Allowed the first `argv` and denied the second by resource pattern. With the same rules, the v0.3.2 adapter ran the replacement. |
+| dsh 0.4.0-rc.1 | In `workspace-write`, ACP requested approval twice with both changed and identical arguments. After one approval and one refusal, `session/close` ran the original registration ID once. |
 | Claude Code 2.1.358 | Matched a `deny` rule against one element of `argv` and ran the original on CLI exit. |
 | Codex 0.180.0 | Trusted the test plugin's hooks, accepted and declined separate MCP requests through `app-server`, then archived the thread. |
 | Kimi Code 2.11.1 | Answered two ACP `session/request_permission` requests and closed the session. Separately, `kimi -p` honored `deny` but silently allowed `ask` and left cleanup pending. |

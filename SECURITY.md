@@ -14,6 +14,8 @@ Configure the MCP tool itself in [Claude Code](README.md#claude-code), [Codex](R
 
 ## Delivery semantics
 
+Restart all processes sharing cleanup state when upgrading. If a same-key replacement is interrupted before the new registration is bound, current readers recover the original command. A v0.3.2 reader can miss it during that window.
+
 Registrations are atomically claimed at most once. A crash after claim can lose a cleanup; retrying automatically could duplicate an arbitrary external side effect, so recovery remains explicit. Commands should still be idempotent where practical.
 
 No in-process lifecycle can run after `SIGKILL`, power loss, or a host that skips its documented shutdown path. Host-specific gaps are documented in [docs/lifecycle.md](docs/lifecycle.md).
