@@ -17,6 +17,7 @@ jobs:
       contents: write
     outputs:
       checksums: ${{ steps.checksums.outputs.digest }}
+      npm: ${{ steps.checksums.outputs.npm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -41,6 +42,7 @@ jobs:
         run: |
           sha256sum agent-atexit-kimi.zip agent-atexit-opencode-*.tgz agent-atexit-dsh-*.tgz > SHA256SUMS
           echo "digest=$(sha256sum SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          { echo 'npm<<EOF'; sed -n '/\.tgz$/p' SHA256SUMS; echo EOF; } >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -91,3 +93,29 @@ jobs:
               *) echo "npm registry returned HTTP $status for $file" >&2; exit 1 ;;
             esac
           done
+
+  verify:
+    needs: [release, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download both packages from npm and verify the published bytes
+        shell: bash
+        env:
+          CHECKSUMS: ${{ needs.release.outputs.npm }}
+        run: |
+          # npm can serve version metadata several minutes before the tarball reaches the CDN.
+          download() {
+            curl --fail --silent --show-error --max-time 30 --retry 60 --retry-all-errors --retry-delay 10 --retry-max-time 600 --output "$2" "$1"
+          }
+          version="${GITHUB_REF_NAME#v}"
+          for adapter in dsh opencode; do
+            file="agent-atexit-$adapter-$version.tgz"
+            url="https://registry.npmjs.org/@agent-atexit/$adapter/-/$adapter-$version.tgz"
+            download "https://registry.npmjs.org/@agent-atexit%2f$adapter/$version" metadata.json
+            test "$(jq -er '.dist.tarball' metadata.json)" = "$url"
+            download "$url" "$file"
+            integrity="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+            test "$(jq -er '.dist.integrity' metadata.json)" = "$integrity" || { echo "Integrity mismatch for $file" >&2; exit 1; }
+          done
+          sha256sum --check --strict <<< "$CHECKSUMS"
