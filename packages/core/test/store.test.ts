@@ -93,7 +93,9 @@ describe("ActionStore", () => {
     }
     const records = await store.list();
     expect(records.map(record => record.state)).toEqual(["succeeded", ...Array(peers - 1).fill("cancelled")]);
-    expect(await readFile(join(root, "executed"), "utf8")).toBe("x");
+    const newest = records.reduce((a, b) => a.createdSequence! > b.createdSequence! ? a : b);
+    expect(newest.state).toBe("succeeded");
+    expect(await readFile(join(root, "executed"), "utf8")).toBe(await readFile(join(root, newest.id), "utf8"));
     expect(await readdir(join(root, "locks"))).toEqual([]);
     expect(await readdir(join(root, "lock-owners"))).toEqual([]);
   }, 20_000);

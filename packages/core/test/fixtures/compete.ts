@@ -1,4 +1,4 @@
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ActionStore, executeRun } from "../../src/index.ts";
 
@@ -17,8 +17,10 @@ async function barrier(phase: string) {
 
 if (peers === "interrupt") store.writeRegistration = () => process.exit(73);
 else await barrier("ready");
-const argv = [process.execPath, "-e", `require('node:fs').appendFileSync(${JSON.stringify(join(root, "executed"))}, 'x')`] as [string, ...string[]];
-await store.registerAndBind({ argv, key: "server" }, binding, signal);
+const token = String(process.pid);
+const argv: [string, ...string[]] = [process.execPath, "-e", `require('node:fs').appendFileSync(${JSON.stringify(join(root, "executed"))}, '${token}')`];
+const { registration } = await store.registerAndBind({ argv, key: "server" }, binding, signal);
+await writeFile(join(root, registration.id), token);
 // Closing before the last registration commits would test late binding instead of competing claims.
 await barrier("bound");
 const run = await store.closeAndClaim(binding);
