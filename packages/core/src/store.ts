@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readlinkSync } from "node:fs";
 import { chmod, link, lstat, mkdir, open, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
@@ -9,8 +9,15 @@ import type { BindResult, CancelResult, RegisterInput, RegistrationRecord, RunRe
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1_000;
+const SCAN_BATCH = 64;
 
 type StoredRegistration = RegistrationRecord & { replacementId?: string };
+type RecordIndex = Record<string, { sessionKey?: string; settled: boolean }>;
+
+// A damaged but parseable session key could otherwise hide a pending cleanup.
+function indexChecksum(index: RecordIndex): string {
+  return createHash("sha256").update(JSON.stringify(index)).digest("hex");
+}
 
 interface SessionRecord {
   generation?: string;
@@ -35,9 +42,14 @@ async function atomicWrite(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
-  await chmod(temporary, 0o600);
-  // Never unlink the destination. Readers need an atomic snapshot.
-  await retryWindowsBusy(() => rename(temporary, path));
+  try {
+    await chmod(temporary, 0o600);
+    // Never unlink the destination. Readers need an atomic snapshot.
+    await retryWindowsBusy(() => rename(temporary, path));
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
 }
 
 async function retryWindowsBusy(operation: () => Promise<void>): Promise<void> {
@@ -209,7 +221,7 @@ export class ActionStore {
       // processes) would otherwise stay pending forever.
       const late = Boolean(session?.closedAt) || (binding.generation !== undefined && session?.generation !== binding.generation) || (session?.openedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.openedSequence) || (session?.archivedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.archivedSequence);
       const order = current.createdSequence;
-      const matches = current.key && order !== undefined && !late ? (await this.list()).filter(record => record.id !== current.id && record.sessionKey === key && record.key === current.key && record.state === "pending") : [];
+      const matches = current.key && order !== undefined && !late ? (await this.scanRecords(key)).pending.filter(record => record.id !== current.id && record.key === current.key) : [];
       // Binding can run out of order. An earlier call must never evict a newer pending command.
       const superseded = order !== undefined && matches.some(record => record.createdSequence !== undefined && record.createdSequence > order);
       const replaced = superseded ? [] : matches;
@@ -266,12 +278,12 @@ export class ActionStore {
   // cleanup state and no provisional registration are skipped, so a sweep over never-used sessions leaves nothing.
   async settle(bindings: SessionBinding[], mode: "archive" | "delete", onRun?: (run: RunRecord) => Promise<void>): Promise<RunRecord[]> {
     await this.init();
-    const registrations = bindings.length === 0 ? [] : await this.list();
-    const trackedKeys = new Set(registrations.map(({ sessionKey }) => sessionKey));
+    if (!bindings.length) return [];
+    const { trackedKeys, provisional } = await this.scanRecords();
     // A provisional registration has no session key until its own bind arrives, so it keeps the single session the
     // event names. A bulk sweep removes idle rows that have no tool call in flight, and one provisional record must not
     // leave a record for every ID in it.
-    const unbound = bindings.length === 1 && registrations.some(({ state }) => state === "provisional");
+    const unbound = bindings.length === 1 && provisional;
     const runs: RunRecord[] = [];
     for (const binding of bindings) {
       const key = sessionKey(binding.host, binding.sessionId);
@@ -333,9 +345,53 @@ export class ActionStore {
 
   async list(ids?: readonly string[]): Promise<RegistrationRecord[]> {
     await this.init();
-    const selected = ids ?? (await readdir(join(this.root, "records"))).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5));
+    const selected = ids ?? await this.recordIds();
     const registrations = await Promise.all(selected.map(async (id) => this.get(id).catch(() => undefined)));
     return sortRegistrations(registrations.filter((registration): registration is RegistrationRecord => registration !== undefined));
+  }
+
+  private async recordIds(): Promise<string[]> {
+    return (await readdir(join(this.root, "records"))).filter(name => /^[a-f0-9-]{36}\.json$/.test(name)).map(name => name.slice(0, -5));
+  }
+
+  // Hermes needs all tracked sessions, including ones with only finished commands. A scoped scan runs
+  // under the session lock and also resolves pending commands for replacement or disposal.
+  private async scanRecords(key?: string) {
+    const path = join(this.root, "record-index.json");
+    const [all, saved] = await Promise.all([this.recordIds(), readJson<{ records: RecordIndex; checksum: string }>(path).catch(() => undefined)]);
+    const index = saved?.records && saved.checksum === indexChecksum(saved.records) ? saved.records : {};
+    const trackedKeys = new Set<string>(), pending: RegistrationRecord[] = [];
+    let provisional = false, changes = 0;
+    // Always enumerate on disk. Older writers never update this cache and concurrent snapshots can lose hints.
+    const ids = all.filter(id => {
+      const hint = index[id];
+      if (!hint) return true;
+      if (key === undefined && hint.sessionKey) trackedKeys.add(hint.sessionKey);
+      return !hint.settled && (!hint.sessionKey || hint.sessionKey === key);
+    });
+    for (let i = 0; i < ids.length; i += SCAN_BATCH) {
+      await Promise.all(ids.slice(i, i + SCAN_BATCH).map(async id => {
+        const record = await readJson<StoredRegistration>(this.recordPath(id)).catch(error => {
+          if (errorCode(error) !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
+        });
+        if (!record || record.id !== id) return;
+        if (record.state === "provisional") { provisional = true; return; }
+        const { sessionKey } = record;
+        if (key === undefined && sessionKey) trackedKeys.add(sessionKey);
+        // A UUID binds once. A staged cancellation can still roll back, so keep checking its successor.
+        const settled = !record.replacementId && (record.state === "cancelled" || record.state === "succeeded" || record.state === "failed");
+        if ((settled || sessionKey) && (index[id]?.settled !== settled || index[id]?.sessionKey !== sessionKey)) {
+          index[id] = sessionKey ? { sessionKey, settled } : { settled };
+          changes++;
+        }
+        if (key === undefined || key !== sessionKey || settled) return;
+        const current = record.replacementId ? await this.get(id) : record;
+        if (current.state === "pending") pending.push(current);
+      }));
+    }
+    // Amortize snapshot writes. A missing or unwritable index only costs extra reads.
+    if (changes >= SCAN_BATCH) await atomicWrite(path, { records: index, checksum: indexChecksum(index) }).catch(() => {});
+    return { pending, trackedKeys, provisional };
   }
 
   async getRun(id: string): Promise<RunRecord> {
@@ -373,7 +429,11 @@ export class ActionStore {
   }
 
   private async claimPendingLocked(key: string, host: string, onlyId?: string, generation?: string, recoverOrphans = false): Promise<RunRecord | undefined> {
-    const pending = sortRegistrations((await this.list()).filter((registration) => registration.sessionKey === key && registration.state === "pending" && (generation === undefined || registration.generation === generation || (recoverOrphans && (registration.generation === undefined || abandonedGeneration(registration)))) && (onlyId === undefined || registration.id === onlyId)));
+    const candidates = onlyId === undefined ? (await this.scanRecords(key)).pending : [await this.get(onlyId)];
+    const pending = sortRegistrations(candidates.filter(record => {
+      if (record.sessionKey !== key || record.state !== "pending") return false;
+      return generation === undefined || record.generation === generation || (recoverOrphans && (record.generation === undefined || abandonedGeneration(record)));
+    }));
     if (pending.length === 0) return undefined;
     const now = new Date().toISOString();
     const run: RunRecord = { actionIds: pending.map((registration) => registration.id), createdAt: now, host, id: randomUUID(), sessionKey: key, state: "claimed" };
