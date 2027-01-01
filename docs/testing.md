@@ -8,7 +8,7 @@ The [CI workflow](../.github/workflows/ci.yml) separates portable runtime checks
 | --- | --- |
 | `Checks` | Type-check, build, manifests and the complete test suite on Linux, macOS and Windows with Node 26; Linux also checks the declared Node 18 floor. Bun runs the source tests; Node runs the portable MCP and hook subprocesses. |
 | `Adapter SDK` | DSH 0.1.1-rc.2, 0.2.1-rc.2, 0.2.2-rc.1 and 0.2.2-rc.2; OpenCode v1 SDK 1.18.27 and v2 SDK 2.1.4. Each row replaces the selected SDKs, type-checks and runs that adapter's fixtures. DSH's coordinated transitive package versions are pinned and checked too. |
-| Locked dependencies | The normal checks cover the current versions in `bun.lock`; compatibility rows retain older supported APIs. Each OpenCode row changes one generation's SDK and runs the shared adapter suite. |
+| Locked dependencies | The normal checks cover the SDKs in `bun.lock`, including DSH 0.4.0-rc.2. The compatibility rows retain older supported APIs. Each OpenCode row changes one generation's SDK and runs the shared adapter suite. |
 | Artifacts | Every OS verifies that rebuilding the portable bundles leaves no diff. Linux/Node 26 also packs, verifies and uploads the Kimi ZIP and npm tarballs. |
 
 Claude, Codex, Kimi and Hermes share the portable MCP/hook implementation. Their payload contracts are exercised in `packages/mcp/test/`, including flat and wrapped Hermes results, session isolation, finalization and resume. These tests do not launch those agents or prove that a host emits the expected events.
@@ -28,7 +28,7 @@ Native checks on macOS, 2026-12-30. The CLIs used isolated profiles and a local 
 | Kimi Code 2.11.1 | Answered two ACP `session/request_permission` requests and closed the session. Separately, `kimi -p` honored `deny` but silently allowed `ask` and left cleanup pending. |
 | Hermes 0.21.6, 0.23.1 and 1.1.1 | Called the native dispatcher, MCP server and shell hooks with scripted approval decisions, then invoked `on_session_finalize`. Both legacy `pre_tool_call` and native `approvals.tools` reused a session grant for identical arguments and asked again when `argv` changed. |
 
-Separately, dsh 0.4.0-rc.1 headless with `--approval-policy never` refused registration in `read-only`, ran an approved cleanup in full access, and refused it in full access with `ask: true`.
+On 2027-01-01, dsh 0.4.0-rc.2 headless with `--approval-policy never` refused registration in both `read-only` and `workspace-write`. In full access it ran the cleanup once on exit. With `ask: true` it rejected the same request and wrote no registration.
 
 ## Native smoke results
 

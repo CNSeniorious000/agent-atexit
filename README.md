@@ -182,7 +182,7 @@ Keep workspace versions, plugin manifests, the lockfile and README install comma
 
 Tag a commit on `main` with `v` followed by the exact package version, including any prerelease suffix. A version like `0.3.4-rc.1` requires the tag `v0.3.4-rc.1` and produces only a GitHub prerelease. A stable tag creates a GitHub Release and publishes the same two verified tarballs to npm with provenance.
 
-Both npm packages must trust `CNSeniorious000/agent-atexit` and the `release.yml` workflow for direct publishing. After a partial publish, rerun the failed job. It checks the integrity of any version already on npm before skipping it.
+Both npm packages must trust `CNSeniorious000/agent-atexit` and the `release.yml` workflow for direct publishing. After a partial publish, rerun the failed job. It checks the integrity of any version already on npm before skipping it. A separate read-only job retries downloads while npm propagates the release, then checks both tarballs against npm integrity metadata and the build checksums. Rerun just that job if verification fails.
 
 ## License
 
