@@ -5,14 +5,14 @@
     "": {
       "name": "agent-atexit",
       "devDependencies": {
-        "@deepseek-ai/cordis": "4.2.1",
-        "@deepseek-ai/dsh-agent": "0.4.0-alpha.1",
-        "@deepseek-ai/dsh-attachment": "0.4.0-alpha.1",
-        "@deepseek-ai/dsh-sandbox": "0.4.0-alpha.1",
-        "@deepseek-ai/dsh-sandbox-policy": "0.4.0-alpha.1",
-        "@deepseek-ai/dsh-tools": "0.4.0-alpha.1",
-        "@deepseek-ai/dsh-user-approval": "0.4.0-alpha.1",
-        "@deepseek-ai/schemastery": "3.20.1",
+        "@deepseek-ai/cordis": "4.3.0",
+        "@deepseek-ai/dsh-agent": "0.4.0-rc.2",
+        "@deepseek-ai/dsh-attachment": "0.4.0-rc.2",
+        "@deepseek-ai/dsh-sandbox": "0.4.0-rc.2",
+        "@deepseek-ai/dsh-sandbox-policy": "0.4.0-rc.2",
+        "@deepseek-ai/dsh-tools": "0.4.0-rc.2",
+        "@deepseek-ai/dsh-user-approval": "0.4.0-rc.2",
+        "@deepseek-ai/schemastery": "3.21.0",
         "@opencode-ai/plugin": "^1.18.27",
         "@opencode/plugin": "2.6.7",
         "@types/bun": "^1.3.10",
@@ -114,47 +114,47 @@
 
     "@aws/lambda-invoke-store": ["@aws/lambda-invoke-store@0.3.0", "", {}, "sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ=="],
 
-    "@deepseek-ai/cordis": ["@deepseek-ai/cordis@4.2.1", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.1", "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@deepseek-ai/cordis-plugin-include": "~1.2.1", "@deepseek-ai/cordis-plugin-loader": "~1.2.1" }, "optionalPeers": ["@deepseek-ai/cordis-plugin-include", "@deepseek-ai/cordis-plugin-loader"], "bin": { "cordis": "bin.js" } }, "sha512-Rjk4v00CUpqyKhH9jdvK+Y8nPLQs249EiCz363d+rApBuGsPGTreV6zP3UAsS+7D2MAmwhT4S6kk20S2Pv8Irw=="],
+    "@deepseek-ai/cordis": ["@deepseek-ai/cordis@4.3.0", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.11.0", "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@deepseek-ai/cordis-plugin-include": "~1.3.0", "@deepseek-ai/cordis-plugin-loader": "~1.3.0" }, "optionalPeers": ["@deepseek-ai/cordis-plugin-include", "@deepseek-ai/cordis-plugin-loader"], "bin": { "cordis": "bin.js" } }, "sha512-oVKaSWrYDQ3W/KBWOXI7cdr4fBOODBP1liIwLc7QsXP1iJ4otXBGinqWgq/dHy5FmaTqkiZ2XjNYNBzg/fivNw=="],
 
-    "@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.10.1", "", {}, "sha512-Bt+qKeTm3T+07KAgycJ4CovtSOBeb3XVxqDGa6tKj/UR7qaw2qFeXvGEzdfziQ2pBNSEO21myoREMI6Yy4XyxA=="],
+    "@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.11.0", "", {}, "sha512-rknJba2sYuNTcLDb3GPAXctgCLjxvvzFRyRzIZBWBCfIcOstcS6qBtoCUdK6/aCueosGb5OLQylggwvvyIwjSg=="],
 
-    "@deepseek-ai/dsh-agent": ["@deepseek-ai/dsh-agent@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-alpha.1", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-llm": "0.4.0-alpha.1", "@deepseek-ai/dsh-scope": "0.4.0-alpha.1", "@deepseek-ai/dsh-session": "0.4.0-alpha.1", "@deepseek-ai/dsh-session-data": "0.4.0-alpha.1", "@deepseek-ai/dsh-session-projection": "0.4.0-alpha.1", "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.1", "@deepseek-ai/dsh-typert-protocol": "0.4.0-alpha.1", "@deepseek-ai/dsh-util-values": "0.4.0-alpha.1", "@deepseek-ai/dsh-workspace": "0.4.0-alpha.1" }, "optionalPeers": ["@deepseek-ai/dsh-workspace"] }, "sha512-qpr3xUtDAlGl3ZA1sIDiCDVuVaYJKg3P8lP4NtsC+QK8RwVL4ZGlUHQJctoGLpog1rO5iJPrqSSaqEoyCx/L8g=="],
+    "@deepseek-ai/dsh-agent": ["@deepseek-ai/dsh-agent@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-rc.2", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-llm": "0.4.0-rc.2", "@deepseek-ai/dsh-scope": "0.4.0-rc.2", "@deepseek-ai/dsh-session": "0.4.0-rc.2", "@deepseek-ai/dsh-session-data": "0.4.0-rc.2", "@deepseek-ai/dsh-session-projection": "0.4.0-rc.2", "@deepseek-ai/dsh-system-prompt": "0.4.0-rc.2", "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2", "@deepseek-ai/dsh-util-values": "0.4.0-rc.2", "@deepseek-ai/dsh-workspace": "0.4.0-rc.2" }, "optionalPeers": ["@deepseek-ai/dsh-workspace"] }, "sha512-jqu+r4kJnuuh/WEI11hKoWmS3iaUGu0bN3AuQmR/kv5ELdAhodyxrg0os5ni2BiG+PovVHwhvIprUdVrLBeWiQ=="],
 
-    "@deepseek-ai/dsh-attachment": ["@deepseek-ai/dsh-attachment@0.4.0-alpha.1", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-error": "0.4.0-alpha.1" } }, "sha512-24DBR2AEJGE0ljPdUW6z3R5SOWlPmPjSQKbYpwMy30aR+dICe9Z1pbEosBjbvLhvSOF8OOxohk0i6GK2QXbtlg=="],
+    "@deepseek-ai/dsh-attachment": ["@deepseek-ai/dsh-attachment@0.4.0-rc.2", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-error": "0.4.0-rc.2" } }, "sha512-Vl+0I+sDiVkb044vOzXQgaCgvDeqrEau1Uw1q0IlcLRw9FXtZIRNIV79nXKOPnEKt6Ch12ACNydGn1b3CfNDdg=="],
 
-    "@deepseek-ai/dsh-brand": ["@deepseek-ai/dsh-brand@0.4.0-alpha.1", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3" } }, "sha512-ZMFRnCsUE1JiwkxPzCuqwgLyl1K6OwLbHMUv+pv2zlxx/e+fTW5o0Vdj486bzKBcHt5UTibJk2Z68tf9o+aGJg=="],
+    "@deepseek-ai/dsh-brand": ["@deepseek-ai/dsh-brand@0.4.0-rc.2", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0" } }, "sha512-JeakXXe76WjttzWmjK+d/dokBsqrRZHvMzPwwQ9n70JNylaW3N3kEzVyvbKpTYXH8vNHfh9AO5Hv3gVptmWoWg=="],
 
-    "@deepseek-ai/dsh-error": ["@deepseek-ai/dsh-error@0.4.0-alpha.1", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3" } }, "sha512-qrRPtdkZ2QTZDfGDoob2ANp2xOpzIP6Dt7ix2d/e0iojoPCFD+vdkKJpXQhH6ZwolfMJ6FQ5fAPZ2A4PmTVN8Q=="],
+    "@deepseek-ai/dsh-error": ["@deepseek-ai/dsh-error@0.4.0-rc.2", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0" } }, "sha512-pHIdBhu0wBSVO3vI3SFfzVixIvd8lxCeFt1Ws/Cp4G+a7ALenYarp2sUuC1Pu24UB19Li93uZEIZUKH47I6qxg=="],
 
-    "@deepseek-ai/dsh-llm": ["@deepseek-ai/dsh-llm@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-alpha.1", "@deepseek-ai/dsh-timeout": "0.4.0-alpha.1", "@deepseek-ai/dsh-typert-protocol": "0.4.0-alpha.1", "@deepseek-ai/dsh-util-crypto": "0.4.0-alpha.1", "@deepseek-ai/dsh-util-values": "0.4.0-alpha.1", "@deepseek-ai/schemastery": "~3.20.2-alpha.3", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-error": "0.4.0-alpha.1" } }, "sha512-XD+uX5Z0E4rajti44LMa2wM6YyjopYWZjTOTYz7FwDScBTXw+FzdCggPWq2qEnEwQfZi78BudPuBL4sCFvl/OQ=="],
+    "@deepseek-ai/dsh-llm": ["@deepseek-ai/dsh-llm@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-rc.2", "@deepseek-ai/dsh-timeout": "0.4.0-rc.2", "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.2", "@deepseek-ai/dsh-util-crypto": "0.4.0-rc.2", "@deepseek-ai/dsh-util-values": "0.4.0-rc.2", "@deepseek-ai/schemastery": "~3.21.0", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-error": "0.4.0-rc.2" } }, "sha512-0ldck3b7rpdW8Bhl8APuKXR9AqP0HDlDQ1KVbfcR43YoE/2n3kKoWscmdY065mFtcCOAeWKkQSawZdk4CVi22w=="],
 
-    "@deepseek-ai/dsh-sandbox": ["@deepseek-ai/dsh-sandbox@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/dsh-util-values": "0.4.0-alpha.1" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-error": "0.4.0-alpha.1", "@deepseek-ai/dsh-llm": "0.4.0-alpha.1", "@deepseek-ai/dsh-session": "0.4.0-alpha.1" } }, "sha512-5MaPusa8hcMa4c0RPm2BZqiN4R9b99+yFa4W62zJzx0yOxFwGnMB8N4I2z/s1rXVIwXR7bg0COXUqx0+vaQbBA=="],
+    "@deepseek-ai/dsh-sandbox": ["@deepseek-ai/dsh-sandbox@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/dsh-util-values": "0.4.0-rc.2" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-error": "0.4.0-rc.2", "@deepseek-ai/dsh-llm": "0.4.0-rc.2", "@deepseek-ai/dsh-session": "0.4.0-rc.2" } }, "sha512-foYK8eXffBaWEBWbiL7jyq/h9pN2v2mmpI7Mr+NhPRE5vLeiQIpUBF60SXmUTTipZ2h82LVygyKg1jN4UQx02g=="],
 
-    "@deepseek-ai/dsh-sandbox-policy": ["@deepseek-ai/dsh-sandbox-policy@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/schemastery": "~3.20.2-alpha.3", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-agent": "0.4.0-alpha.1", "@deepseek-ai/dsh-sandbox": "0.4.0-alpha.1", "@deepseek-ai/dsh-session": "0.4.0-alpha.1", "@deepseek-ai/dsh-session-projection": "0.4.0-alpha.1", "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.1" } }, "sha512-m2iSVuSLARRmWWYoOVML1IdK37/1c34bdfiJmko75sa1l0Fksv7NGnkqFh7mp8GVtGfmWc93ve6e8ORdMv9N/Q=="],
+    "@deepseek-ai/dsh-sandbox-policy": ["@deepseek-ai/dsh-sandbox-policy@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/schemastery": "~3.21.0", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-agent": "0.4.0-rc.2", "@deepseek-ai/dsh-sandbox": "0.4.0-rc.2", "@deepseek-ai/dsh-session": "0.4.0-rc.2", "@deepseek-ai/dsh-session-projection": "0.4.0-rc.2", "@deepseek-ai/dsh-system-prompt": "0.4.0-rc.2" } }, "sha512-eEv0jIiYVhTF/dGP0uXiOkjX7Uboi5ED/eLg2Zd4odOrWiTRmgcKIh/EMVPDalNOaAxiiCXOagx5rzkuLjP2FQ=="],
 
-    "@deepseek-ai/dsh-scope": ["@deepseek-ai/dsh-scope@0.4.0-alpha.1", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3" } }, "sha512-eH1GzbwSeqDZO3C/bYquNRCVJ+u7N54IpooLhDUblvoyRHx8lTFbCQrmIYGqgUpruAyJIpLQeZo7uzXFo3PcPg=="],
+    "@deepseek-ai/dsh-scope": ["@deepseek-ai/dsh-scope@0.4.0-rc.2", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0" } }, "sha512-fiKGVbuBZyAYiX4AB/20CXck3S4eVMIBNggyB98kXS3Do2frbODdP5WMRzJcuSt0igt4cg2jsvxh4G53j9v/zw=="],
 
-    "@deepseek-ai/dsh-session": ["@deepseek-ai/dsh-session@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-alpha.1", "@deepseek-ai/dsh-util-values": "0.4.0-alpha.1" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-llm": "0.4.0-alpha.1" } }, "sha512-0amr/27jb3eQBZvwqpmYxfvVblYitvG/zomzvYqRU4vTHImMN8UOR0/u/HusoxaI+ukC13jGtDjJYYZTOl43FA=="],
+    "@deepseek-ai/dsh-session": ["@deepseek-ai/dsh-session@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-rc.2", "@deepseek-ai/dsh-util-values": "0.4.0-rc.2" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-llm": "0.4.0-rc.2" } }, "sha512-PDz+rkqM1S/SmCEdvfj4upYEb8PEr7Ojrj+izMo7yyI3NbhCnTq1IKAfky6kIrJ7LuddW20Xlaf6SmBDI1+1mw=="],
 
-    "@deepseek-ai/dsh-session-data": ["@deepseek-ai/dsh-session-data@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/dsh-error": "0.4.0-alpha.1", "@deepseek-ai/dsh-util-values": "0.4.0-alpha.1", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-session": "0.4.0-alpha.1" } }, "sha512-yzwupZxfhIbFKWhIdLJ6n5Ho9pW2xb0GBQRat4z7JpaoE2fs5+5t4xH1C/V71tIdJhu87nV6ZVaCqzfhlQGdNA=="],
+    "@deepseek-ai/dsh-session-data": ["@deepseek-ai/dsh-session-data@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/dsh-error": "0.4.0-rc.2", "@deepseek-ai/dsh-util-values": "0.4.0-rc.2", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-session": "0.4.0-rc.2" } }, "sha512-JFWy+A/7b6md76sDZJLeEYeWt8fKszcgHKUQyGYqECAvtDv/2sYgQXfD3I2gq2KwiWIYGtgxNBrObsk9z4WKYQ=="],
 
-    "@deepseek-ai/dsh-session-projection": ["@deepseek-ai/dsh-session-projection@0.4.0-alpha.1", "", { "dependencies": { "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-session": "0.4.0-alpha.1", "@deepseek-ai/dsh-session-data": "0.4.0-alpha.1" } }, "sha512-sqUurr+rCTiO6+qMuYU+KdShE13LE+sPwQhLO8rL2NOmcgohzmxXmvx5JT6afJDm/Ld3Hp1CkppqwFyyGQ+RtQ=="],
+    "@deepseek-ai/dsh-session-projection": ["@deepseek-ai/dsh-session-projection@0.4.0-rc.2", "", { "dependencies": { "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-session": "0.4.0-rc.2", "@deepseek-ai/dsh-session-data": "0.4.0-rc.2" } }, "sha512-a2PEx6ivrC7pAIER9XPfW+y7rhf5qTZ2AM4PAxBI4+BU7TlU3/5rqWiLMbzEV2GvE8K2l6tR53JxM6cwyoysJw=="],
 
-    "@deepseek-ai/dsh-system-prompt": ["@deepseek-ai/dsh-system-prompt@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/schemastery": "~3.20.2-alpha.3", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-llm": "0.4.0-alpha.1", "@deepseek-ai/dsh-scope": "0.4.0-alpha.1", "@deepseek-ai/dsh-session": "0.4.0-alpha.1", "@deepseek-ai/dsh-session-projection": "0.4.0-alpha.1" } }, "sha512-ofsQnpkNngKwxbUrYjuggq7olZGxzpc443g4XOEq65+trUcZSHEH5BJzao7Abn0bpf9pdvKHfvk2GG0B2dEFYQ=="],
+    "@deepseek-ai/dsh-system-prompt": ["@deepseek-ai/dsh-system-prompt@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/schemastery": "~3.21.0", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-llm": "0.4.0-rc.2", "@deepseek-ai/dsh-scope": "0.4.0-rc.2", "@deepseek-ai/dsh-session": "0.4.0-rc.2", "@deepseek-ai/dsh-session-projection": "0.4.0-rc.2" } }, "sha512-j0d0S23xvPl9nwcf1tE3roFUSAI7t/FPADht02QmxTt5cE9HfKbv5/BXErBXJ05VyFEFUrJzUT9HqQFZN5xq7Q=="],
 
-    "@deepseek-ai/dsh-timeout": ["@deepseek-ai/dsh-timeout@0.4.0-alpha.1", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3" } }, "sha512-UGGAjM9tYUb4kyXGgc5Qre17vDFTe39nCzft3iOYwwYVDGTwEMXDHraZ18cfbsTKA5zlIFf0iW7BTzLRQqxUjQ=="],
+    "@deepseek-ai/dsh-timeout": ["@deepseek-ai/dsh-timeout@0.4.0-rc.2", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0" } }, "sha512-EKxwD9seFWjTIYBeithosO2Wzx8LAUlvc13Nk2rPTJNL09RxG28n2OWVaFg+Q145z9lU+MuFhm8oAfWcyh3t0A=="],
 
-    "@deepseek-ai/dsh-tools": ["@deepseek-ai/dsh-tools@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/dsh-util-values": "0.4.0-alpha.1", "@deepseek-ai/schemastery": "~3.20.2-alpha.3" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-agent": "0.4.0-alpha.1", "@deepseek-ai/dsh-error": "0.4.0-alpha.1", "@deepseek-ai/dsh-llm": "0.4.0-alpha.1", "@deepseek-ai/dsh-scope": "0.4.0-alpha.1", "@deepseek-ai/dsh-session": "0.4.0-alpha.1", "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.1", "@deepseek-ai/dsh-user-approval": "0.4.0-alpha.1" } }, "sha512-YBDOZ4gthiRKQP/arQMhHZu6x/sx4rLxZ2tNw3Z0LGbhB+AkYYJm65Ey0qVKhHY+647N5S54T0PGYHV5oFD3mQ=="],
+    "@deepseek-ai/dsh-tools": ["@deepseek-ai/dsh-tools@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/dsh-util-values": "0.4.0-rc.2", "@deepseek-ai/schemastery": "~3.21.0" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-agent": "0.4.0-rc.2", "@deepseek-ai/dsh-error": "0.4.0-rc.2", "@deepseek-ai/dsh-llm": "0.4.0-rc.2", "@deepseek-ai/dsh-scope": "0.4.0-rc.2", "@deepseek-ai/dsh-session": "0.4.0-rc.2", "@deepseek-ai/dsh-system-prompt": "0.4.0-rc.2", "@deepseek-ai/dsh-user-approval": "0.4.0-rc.2" } }, "sha512-S4j9cFFg5QErj7liizlsib/IPdW/m2jw3NBC3IKkL3KrH2FsAJ9+DPScHf10Z0PFUUszDulUc3iXHR8zrieIEg=="],
 
-    "@deepseek-ai/dsh-typert-protocol": ["@deepseek-ai/dsh-typert-protocol@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-alpha.1", "@deepseek-ai/dsh-util-values": "0.4.0-alpha.1", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-error": "0.4.0-alpha.1" } }, "sha512-78d9dgbcnhnBDvlxhtpohHvQ85TF/LlSQFtBNBBayRnSOGd4VWCr7ht9hjdzX38nuHUm44FhT7trHFd6HHgMdw=="],
+    "@deepseek-ai/dsh-typert-protocol": ["@deepseek-ai/dsh-typert-protocol@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-rc.2", "@deepseek-ai/dsh-util-values": "0.4.0-rc.2", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-error": "0.4.0-rc.2" } }, "sha512-KsbOoLm5rSgDRQ0xauXevMO8mFtpfl2WVvuwIaMQi2iIOdaRNQfVJdXHBBpbFLoURJmzGJV2jCxGmirBks2A1g=="],
 
-    "@deepseek-ai/dsh-user-approval": ["@deepseek-ai/dsh-user-approval@0.4.0-alpha.1", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-alpha.1", "@deepseek-ai/schemastery": "~3.20.2-alpha.3", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3", "@deepseek-ai/dsh-agent": "0.4.0-alpha.1", "@deepseek-ai/dsh-llm": "0.4.0-alpha.1", "@deepseek-ai/dsh-scope": "0.4.0-alpha.1", "@deepseek-ai/dsh-session": "0.4.0-alpha.1", "@deepseek-ai/dsh-session-projection": "0.4.0-alpha.1", "@deepseek-ai/dsh-system-prompt": "0.4.0-alpha.1" } }, "sha512-xjhl0J4adrdiU+DT81yYlpelFmngWPc9whWvYLAsB1Bi3nsYjgSgvpL0ZqdhbxnFMjzIXGStwahLdCgTB7AGKQ=="],
+    "@deepseek-ai/dsh-user-approval": ["@deepseek-ai/dsh-user-approval@0.4.0-rc.2", "", { "dependencies": { "@deepseek-ai/dsh-brand": "0.4.0-rc.2", "@deepseek-ai/schemastery": "~3.21.0", "zod": "4.6.6" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-agent": "0.4.0-rc.2", "@deepseek-ai/dsh-llm": "0.4.0-rc.2", "@deepseek-ai/dsh-scope": "0.4.0-rc.2", "@deepseek-ai/dsh-session": "0.4.0-rc.2", "@deepseek-ai/dsh-session-projection": "0.4.0-rc.2", "@deepseek-ai/dsh-system-prompt": "0.4.0-rc.2" } }, "sha512-iAuEpp/NpBEaYM2YXsSzG+yj1EcKcnPnUf1iKHhz47VqK2iu9UMvXMuLIQHit4c+jxxWPId4n2US0pJHZ9JzWg=="],
 
-    "@deepseek-ai/dsh-util-crypto": ["@deepseek-ai/dsh-util-crypto@0.4.0-alpha.1", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3" } }, "sha512-TMlfYXK5nxsN17WvWlrLvyP7jYOQ0fvmoFhE0usSGFUw9BVSBe5qzQoWH03fFlivEgZKU+5PTjr+76RftIzpkA=="],
+    "@deepseek-ai/dsh-util-crypto": ["@deepseek-ai/dsh-util-crypto@0.4.0-rc.2", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0" } }, "sha512-ttC/aYdzf1InbfVmnz8yMtLNv+mBCOodgMnoEZISRbbU1jk5oeMnc1zYL6/0fjB0cJqIgkrXBPXkkdvYQ+lCbg=="],
 
-    "@deepseek-ai/dsh-util-values": ["@deepseek-ai/dsh-util-values@0.4.0-alpha.1", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.2.2-alpha.3" } }, "sha512-DXUaclUK3+ced9HSxvd2pL+4nd+vWQ6ZvwXIVBqwjc422XDCb8+qE4vk6rUeHyT6LqERuGLuZMAoBqK5qEcqWQ=="],
+    "@deepseek-ai/dsh-util-values": ["@deepseek-ai/dsh-util-values@0.4.0-rc.2", "", { "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0" } }, "sha512-/uOwrnp+qd+SD/KYQaxxxiCA+MX89KbFxhcinnCoxBTbTTsxoP50Fa9Y8s88qmug0de/6+duIN7yb35NoCvUBA=="],
 
-    "@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.1", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.1", "@standard-schema/spec": "^1.1.0" } }, "sha512-VO/7ZNkNYFUgyZu/ncJBvBmSI6K9WIdUbPByaFxHHANPS+89XTOYBNffU3MWJv6V9ZT0LfmaQDHzW8G8zrxZOQ=="],
+    "@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.21.0", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.11.0", "@standard-schema/spec": "^1.1.0" } }, "sha512-m0oiKPmVIQG/m4a7Q3sN4vkTkaznsJXpFivkQP6OISwXJeXwmgM8iKXSytjVkcll3Z0jotawav6ipnoKbzaLog=="],
 
     "@gar/promise-retry": ["@gar/promise-retry@1.0.3", "", {}, "sha512-GmzA9ckNokPypTg10pgpeHNQe7ph+iIKKmhKu3Ob9ANkswreCx7R3cKmY781K8QK3AqVL3xVh9A42JvIAbkkSA=="],
 
@@ -768,11 +768,7 @@
 
     "@deepseek-ai/dsh-agent/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
 
-    "@deepseek-ai/dsh-llm/@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.2-alpha.4", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.2-alpha.4", "@standard-schema/spec": "^1.1.0" } }, "sha512-gVP7mtT/PL0NWSErEzDioQDGn6vEEFqBlXQQ9yOcvnKnfGemJfbemjXqaQq4OWG9Mj0v7JaULi9S0jIYxlQrZg=="],
-
     "@deepseek-ai/dsh-llm/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
-
-    "@deepseek-ai/dsh-sandbox-policy/@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.2-alpha.4", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.2-alpha.4", "@standard-schema/spec": "^1.1.0" } }, "sha512-gVP7mtT/PL0NWSErEzDioQDGn6vEEFqBlXQQ9yOcvnKnfGemJfbemjXqaQq4OWG9Mj0v7JaULi9S0jIYxlQrZg=="],
 
     "@deepseek-ai/dsh-sandbox-policy/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
 
@@ -780,15 +776,9 @@
 
     "@deepseek-ai/dsh-session-projection/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
 
-    "@deepseek-ai/dsh-system-prompt/@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.2-alpha.4", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.2-alpha.4", "@standard-schema/spec": "^1.1.0" } }, "sha512-gVP7mtT/PL0NWSErEzDioQDGn6vEEFqBlXQQ9yOcvnKnfGemJfbemjXqaQq4OWG9Mj0v7JaULi9S0jIYxlQrZg=="],
-
     "@deepseek-ai/dsh-system-prompt/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
 
-    "@deepseek-ai/dsh-tools/@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.2-alpha.4", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.2-alpha.4", "@standard-schema/spec": "^1.1.0" } }, "sha512-gVP7mtT/PL0NWSErEzDioQDGn6vEEFqBlXQQ9yOcvnKnfGemJfbemjXqaQq4OWG9Mj0v7JaULi9S0jIYxlQrZg=="],
-
     "@deepseek-ai/dsh-typert-protocol/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
-
-    "@deepseek-ai/dsh-user-approval/@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.20.2-alpha.4", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.10.2-alpha.4", "@standard-schema/spec": "^1.1.0" } }, "sha512-gVP7mtT/PL0NWSErEzDioQDGn6vEEFqBlXQQ9yOcvnKnfGemJfbemjXqaQq4OWG9Mj0v7JaULi9S0jIYxlQrZg=="],
 
     "@deepseek-ai/dsh-user-approval/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
 
@@ -839,16 +829,6 @@
     "@aws-crypto/sha256-browser/@smithy/util-utf8/@smithy/util-buffer-from": ["@smithy/util-buffer-from@2.2.0", "", { "dependencies": { "@smithy/is-array-buffer": "^2.2.0", "tslib": "^2.6.2" } }, "sha512-IJdWBbTcMQ6DA0gdNhh/BwrLkDR+ADW5Kr1aZmd4k3DIF6ezMV4R2NIAmT08wQJ3yUK82thHWmC/TnK/wpMMIA=="],
 
     "@aws-crypto/util/@smithy/util-utf8/@smithy/util-buffer-from": ["@smithy/util-buffer-from@2.2.0", "", { "dependencies": { "@smithy/is-array-buffer": "^2.2.0", "tslib": "^2.6.2" } }, "sha512-IJdWBbTcMQ6DA0gdNhh/BwrLkDR+ADW5Kr1aZmd4k3DIF6ezMV4R2NIAmT08wQJ3yUK82thHWmC/TnK/wpMMIA=="],
-
-    "@deepseek-ai/dsh-llm/@deepseek-ai/schemastery/@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.10.2-alpha.4", "", {}, "sha512-qbIdoe7sFlow4Yue9bxYR8O5w7YDvFe4c4KwVCwzZP6eRMQpPBB6bIYzl2utvuLJ6zzeoX9ua2trx/+bkkc19g=="],
-
-    "@deepseek-ai/dsh-sandbox-policy/@deepseek-ai/schemastery/@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.10.2-alpha.4", "", {}, "sha512-qbIdoe7sFlow4Yue9bxYR8O5w7YDvFe4c4KwVCwzZP6eRMQpPBB6bIYzl2utvuLJ6zzeoX9ua2trx/+bkkc19g=="],
-
-    "@deepseek-ai/dsh-system-prompt/@deepseek-ai/schemastery/@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.10.2-alpha.4", "", {}, "sha512-qbIdoe7sFlow4Yue9bxYR8O5w7YDvFe4c4KwVCwzZP6eRMQpPBB6bIYzl2utvuLJ6zzeoX9ua2trx/+bkkc19g=="],
-
-    "@deepseek-ai/dsh-tools/@deepseek-ai/schemastery/@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.10.2-alpha.4", "", {}, "sha512-qbIdoe7sFlow4Yue9bxYR8O5w7YDvFe4c4KwVCwzZP6eRMQpPBB6bIYzl2utvuLJ6zzeoX9ua2trx/+bkkc19g=="],
-
-    "@deepseek-ai/dsh-user-approval/@deepseek-ai/schemastery/@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.10.2-alpha.4", "", {}, "sha512-qbIdoe7sFlow4Yue9bxYR8O5w7YDvFe4c4KwVCwzZP6eRMQpPBB6bIYzl2utvuLJ6zzeoX9ua2trx/+bkkc19g=="],
 
     "@npmcli/git/which/isexe": ["isexe@4.0.0", "", {}, "sha512-FFUtZMpoZ8RqHS3XeXEmHWLA4thH+ZxCv2lOiPIn1Xc7CxrqhWzNSDzD+/chS/zbYezmiwWLdQC09JdQKmthOw=="],
 
