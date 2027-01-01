@@ -20,7 +20,7 @@ If the worker cannot start, the adapter reports the spawn failure and attempts t
 
 Replacement and session cleanup enumerate record filenames and use `record-index.json` to skip unrelated or finished commands. The first scan reads existing records in batches. Later scans still inspect unseen files, provisional registrations and possible matches, including replacements interrupted before commit. Writers that predate the index can keep writing individual records.
 
-A keyed registration fails if a possible match cannot be read. This leaves the previous command in place for a retry. A file with no known owner can affect keyed registrations across sessions until it becomes readable. Session cleanup reports unreadable records and still claims the commands it can read.
+During same-key replacement, an unreadable candidate stops the bind and leaves the previous command in place. A file with no known owner can therefore block replacements across sessions. Late binds claim only the arriving registration and skip the replacement scan. Session cleanup reports unreadable records and still claims the commands it can read.
 
 The index contains registration IDs, hashed session keys, completion flags and a checksum. It is disposable. A scan writes a snapshot when it finds at least 64 new or changed entries. Smaller stores read records directly. Missing or damaged indexes are rebuilt on the same schedule. When restoring individual records from backup, discard the index as well. Explicit history queries still read the original files.
 
