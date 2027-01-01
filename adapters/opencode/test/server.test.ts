@@ -3,9 +3,8 @@ import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import type { Hooks, PluginModule, ToolContext } from "@opencode-ai/plugin";
-import { removeStateRoot } from "./state-root";
+import { expectDone, removeStateRoot } from "./state-root";
 
 const roots: string[] = [];
 
@@ -13,15 +12,6 @@ afterEach(async () => {
   delete process.env.AGENT_ATEXIT_STATE_DIR;
   await Promise.all(roots.splice(0).map(removeStateRoot));
 });
-
-async function waitForFile(path: string): Promise<string> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const value = await readFile(path, "utf8").catch(() => undefined);
-    if (value !== undefined) return value;
-    await delay(20);
-  }
-  throw new Error(`timed out waiting for ${path}`);
-}
 
 describe("OpenCode adapter", () => {
   test("checks permission at registration, binds to ToolContext.sessionID, and drains without asking again", async () => {
@@ -61,7 +51,7 @@ describe("OpenCode adapter", () => {
     expect(approvals).toEqual([{ permission: "atexit_register", patterns: [JSON.stringify(argv)], always: [], metadata: { argv, cwd: root } }]);
     expect(JSON.parse(result as string)).toEqual({ registration_id: expect.any(String), state: "pending" });
     await hooks.dispose!();
-    expect(await waitForFile(output)).toBe("done");
+    await expectDone(output);
     expect(approvals).toHaveLength(1);
   });
 
