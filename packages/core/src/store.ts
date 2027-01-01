@@ -361,7 +361,12 @@ export class ActionStore {
     const [all, saved] = await Promise.all([this.recordIds(), readJson<{ records: RecordIndex; checksum: string }>(path).catch(() => undefined)]);
     const index = saved?.records && saved.checksum === indexChecksum(saved.records) ? saved.records : {};
     const trackedKeys = new Set<string>(), pending: RegistrationRecord[] = [];
-    let provisional = false, changes = 0;
+    let provisional = false, changes = 0, unreadable = 0;
+    // Match list()'s best-effort discovery. A broken file must not strand other sessions' cleanups.
+    const skipUnreadable = (error: unknown) => {
+      if (errorCode(error) !== "ENOENT" && errorCode(error) !== "REGISTRATION_NOT_FOUND") unreadable++;
+      return undefined;
+    };
     // Always enumerate on disk. Older writers never update this cache and concurrent snapshots can lose hints.
     const ids = all.filter(id => {
       const hint = index[id];
@@ -371,9 +376,7 @@ export class ActionStore {
     });
     for (let i = 0; i < ids.length; i += SCAN_BATCH) {
       await Promise.all(ids.slice(i, i + SCAN_BATCH).map(async id => {
-        const record = await readJson<StoredRegistration>(this.recordPath(id)).catch(error => {
-          if (errorCode(error) !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
-        });
+        const record = await readJson<StoredRegistration>(this.recordPath(id)).catch(skipUnreadable);
         if (!record || record.id !== id) return;
         if (record.state === "provisional") { provisional = true; return; }
         const { sessionKey } = record;
@@ -385,10 +388,11 @@ export class ActionStore {
           changes++;
         }
         if (key === undefined || key !== sessionKey || settled) return;
-        const current = record.replacementId ? await this.get(id) : record;
-        if (current.state === "pending") pending.push(current);
+        const current = record.replacementId ? await this.get(id).catch(skipUnreadable) : record;
+        if (current?.state === "pending") pending.push(current);
       }));
     }
+    if (unreadable) console.error("atexit: skipped unreadable cleanup records", unreadable);
     // Amortize snapshot writes. A missing or unwritable index only costs extra reads.
     if (changes >= SCAN_BATCH) await atomicWrite(path, { records: index, checksum: indexChecksum(index) }).catch(() => {});
     return { pending, trackedKeys, provisional };

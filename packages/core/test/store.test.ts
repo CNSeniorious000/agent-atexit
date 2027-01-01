@@ -250,7 +250,10 @@ describe("ActionStore", () => {
     const pending = { ...first, state: "pending" as const, boundAt: first.createdAt };
     const history = Array.from({ length: 64 }, (_, i) => ({ ...pending, id: crypto.randomUUID(), sessionKey: i ? other : key, state: i ? "pending" as const : "cancelled" as const }));
     await Promise.all(history.map(record => store.writeRegistration(record)));
-    await store.closeAndClaim({ ...binding, sessionId: "unrelated" });
+    const unbound = { ...binding, sessionId: "unbound" };
+    await store.settle([unbound], "delete");
+    const fence = join(root, "sessions", sessionKey(unbound.host, unbound.sessionId) + ".json");
+    expect(JSON.parse(await readFile(fence, "utf8")).deleted).toBe(true);
     const { records: index } = JSON.parse(await readFile(join(root, "record-index.json"), "utf8"));
     expect(index[first.id]).toBeUndefined();
     expect(index[history[0]!.id]).toEqual({ sessionKey: key, settled: true });
@@ -271,6 +274,20 @@ describe("ActionStore", () => {
     expect((await fresh.get(first.id)).state).toBe("cancelled");
     expect(await fresh.list()).toHaveLength(history.length + 3);
     expect((await fresh.closeAndClaim({ ...binding, sessionId: "other" }))?.actionIds).toHaveLength(history.length - 1);
+  });
+
+  test("unreadable records and successors do not block replacement or disposal of healthy commands", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: root, host: "hermes", sessionId: "healthy" };
+    const signal = new AbortController().signal;
+    const first = await store.registerAndBind({ argv: ["echo", "first"], key: "server" }, binding, signal);
+    // A directory rejects readFile even when the test process can read permission-restricted files.
+    const unreadable = crypto.randomUUID();
+    await mkdir(join(root, "records", unreadable + ".json"));
+    await store.writeRegistration({ ...first.registration, id: crypto.randomUUID(), state: "cancelled", replacementId: unreadable });
+    const second = await store.registerAndBind({ argv: ["echo", "second"], key: "server" }, binding, signal);
+    expect((await store.get(first.registration.id)).state).toBe("cancelled");
+    const runs = await store.settle([binding], "archive");
+    expect(runs.map(run => run.actionIds)).toEqual([[second.registration.id]]);
   });
 
   test("an indexed cancellation with a missing successor remains recoverable after a restart", async () => {
