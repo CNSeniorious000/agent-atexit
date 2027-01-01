@@ -1,9 +1,9 @@
 import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
-import { removeStateRoot } from "./state-root";
+import { expectDone, removeStateRoot } from "./state-root";
 
 for (const lifecycle of ["dispose", "session.deleted"] as const) test(`native v2 entry registers tools and drains on ${lifecycle}`, async () => {
   // Bundled plugin modules own process-wide stores; isolate native generations like their hosts do.
@@ -44,8 +44,7 @@ for (const lifecycle of ["dispose", "session.deleted"] as const) test(`native v2
     const event = { system: [] }; await hooks.get("context")(event); expect(JSON.stringify(event)).toContain("Cancel only after an earlier result proves that exact target released");
     if (lifecycle === "session.deleted") send({ type: lifecycle, data: { sessionID: "session-a" } });
     else await cleanup();
-    for (let i = 0; i < 100 && !await Bun.file(output).exists(); i++) await Bun.sleep(20);
-    expect(await readFile(output, "utf8")).toBe("done");
+    await expectDone(output);
     if (lifecycle === "session.deleted") await cleanup();
     expect(permissions).toHaveLength(2);
   } finally {
