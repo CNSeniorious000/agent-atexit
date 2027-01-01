@@ -7,7 +7,7 @@
 Install the plugin in each profile that needs it, then restart that profile and open a new session.
 
 ```bash
-dsh plugin --profile web add @agent-atexit/dsh@0.3.4
+dsh plugin --profile web add @agent-atexit/dsh@0.3.5
 ```
 
 ## Use
