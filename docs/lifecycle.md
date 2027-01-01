@@ -16,6 +16,14 @@ provisional -> pending -> claimed -> running -> succeeded | failed
 
 If the worker cannot start, the adapter reports the spawn failure and attempts the claimed run in-process. The host's shutdown budget still applies; this fallback cannot guarantee completion of a long command.
 
+## Registration lookup
+
+Replacement and session cleanup enumerate record filenames and use `record-index.json` to skip unrelated or finished commands. The first scan reads existing records in batches. Later scans still inspect unseen files, provisional registrations and possible matches, including replacements interrupted before commit. Writers that predate the index can keep writing individual records.
+
+During same-key replacement, an unreadable candidate stops the bind and leaves the previous command in place. A file with no known owner can therefore block replacements across sessions. Late binds claim only the arriving registration and skip the replacement scan. Session cleanup reports unreadable records and still claims the commands it can read.
+
+The index contains registration IDs, hashed session keys, completion flags and a checksum. It is disposable. A scan writes a snapshot when it finds at least 64 new or changed entries. Smaller stores read records directly. Missing or damaged indexes are rebuilt on the same schedule. When restoring individual records from backup, discard the index as well. Explicit history queries still read the original files.
+
 ## Lock recovery
 
 Keep the state directory on a local filesystem that supports hard links. A session or registration lock is published by linking a complete `lock-owners/` marker into `locks/`. Only the public link holds the lock. A crash before publication or after release can leave an unused marker that blocks nothing.

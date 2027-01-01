@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { cp, link, mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -261,6 +261,112 @@ describe("ActionStore", () => {
     await store.bind(second.id, binding);
     expect((await store.get(first.id)).state).toBe("cancelled");
     expect((await store.get(second.id)).state).toBe("pending");
+  });
+
+  test("a warm index skips unrelated history but still discovers provisional and legacy writes", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: root, host: "test", sessionId: "target" };
+    const key = sessionKey(binding.host, binding.sessionId), other = sessionKey(binding.host, "other");
+    const first = await store.register({ argv: ["echo", "first"], key: "server" });
+    const pending = { ...first, state: "pending" as const, boundAt: first.createdAt };
+    const history = Array.from({ length: 64 }, (_, i) => ({ ...pending, id: crypto.randomUUID(), sessionKey: i ? other : key, state: i ? "pending" as const : "cancelled" as const }));
+    await Promise.all(history.map(record => store.writeRegistration(record)));
+    const unbound = { ...binding, sessionId: "unbound" };
+    await store.settle([unbound], "delete");
+    const fence = join(root, "sessions", sessionKey(unbound.host, unbound.sessionId) + ".json");
+    expect(JSON.parse(await readFile(fence, "utf8")).deleted).toBe(true);
+    const { records: index } = JSON.parse(await readFile(join(root, "record-index.json"), "utf8"));
+    expect(index[first.id]).toBeUndefined();
+    expect(index[history[0]!.id]).toEqual({ sessionKey: key, settled: true });
+    expect(index[history[1]!.id]).toEqual({ sessionKey: other, settled: false });
+
+    // A pre-index writer can bind a provisional record or publish a new one between two hook processes.
+    const legacy = { ...pending, id: crypto.randomUUID(), sessionKey: key, key: "other" };
+    await store.writeRegistration({ ...pending, sessionKey: key });
+    await store.writeRegistration(legacy);
+    const fresh = new ActionStore(root);
+    const reads = spyOn(await import("node:fs/promises"), "readFile");
+    try {
+      const { registration } = await fresh.registerAndBind({ argv: ["echo", "second"], key: "server" }, binding, new AbortController().signal);
+      expect((await fresh.closeAndClaim(binding))?.actionIds).toEqual([registration.id, legacy.id]);
+      const paths = reads.mock.calls.map(([path]) => String(path)).filter(path => path.startsWith(join(root, "records")));
+      expect(new Set(paths)).toEqual(new Set([first, legacy, registration].map(record => join(root, "records", record.id + ".json"))));
+    } finally { reads.mockRestore(); }
+    expect((await fresh.get(first.id)).state).toBe("cancelled");
+    expect(await fresh.list()).toHaveLength(history.length + 3);
+    expect((await fresh.closeAndClaim({ ...binding, sessionId: "other" }))?.actionIds).toHaveLength(history.length - 1);
+  });
+
+  test("a transient read failure cannot leave two cleanups pending for one key", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: root, host: "test", sessionId: "replace" };
+    const signal = new AbortController().signal;
+    const { registration } = await store.registerAndBind({ argv: ["echo", "first"], key: "server" }, binding, signal);
+    const path = join(root, "records", registration.id + ".json");
+    const replace = () => store.registerAndBind({ argv: ["echo", "second"], key: "server" }, binding, signal);
+    await writeFile(path, "null");
+    await expect(replace()).rejects.toThrow("cannot safely replace");
+    await rm(path);
+    await mkdir(path);
+    await expect(replace()).rejects.toThrow("cannot safely replace");
+    await rm(path, { recursive: true });
+    await store.writeRegistration(registration);
+    expect((await store.closeAndClaim(binding))?.actionIds).toEqual([registration.id]);
+  });
+
+  test("unreadable records and successors do not block disposal of healthy commands", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: root, host: "hermes", sessionId: "healthy" };
+    const signal = new AbortController().signal;
+    const first = await store.registerAndBind({ argv: ["echo", "first"], key: "server" }, binding, signal);
+    // A directory rejects readFile even when the test process can read permission-restricted files.
+    const unreadable = crypto.randomUUID();
+    await mkdir(join(root, "records", unreadable + ".json"));
+    await store.writeRegistration({ ...first.registration, id: crypto.randomUUID(), state: "cancelled", replacementId: unreadable });
+    const runs = await store.settle([binding], "archive");
+    expect(runs.map(run => run.actionIds)).toEqual([[first.registration.id]]);
+  });
+
+  test("an indexed cancellation with a missing successor remains recoverable after a restart", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: root, host: "test", sessionId: "staged" };
+    const { registration } = await store.registerAndBind({ argv: ["echo", "original"], key: "server" }, binding, new AbortController().signal);
+    await store.writeRegistration({ ...registration, state: "cancelled", replacementId: crypto.randomUUID() });
+    await Promise.all(Array.from({ length: 64 }, () => store.writeRegistration({ ...registration, id: crypto.randomUUID(), state: "cancelled" })));
+    await store.closeAndClaim({ ...binding, sessionId: "other" });
+    const fresh = new ActionStore(root);
+    expect((await fresh.closeAndClaim(binding))?.actionIds).toEqual([registration.id]);
+    expect(await fresh.closeAndClaim(binding)).toBeUndefined();
+  });
+
+  test("missing or corrupt hints cannot suppress cleanup or a Hermes delete fence", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: root, host: "hermes", sessionId: "deleted" };
+    const signal = new AbortController().signal, input = { argv: ["echo", "test"] as [string, string] };
+    const { registration } = await store.registerAndBind(input, binding, signal);
+    await Promise.all(Array.from({ length: 64 }, () => store.writeRegistration({ ...registration, id: crypto.randomUUID(), state: "cancelled" })));
+    await writeFile(join(root, "record-index.json"), "{");
+    expect((await store.closeAndClaim(binding))?.actionIds).toEqual([registration.id]);
+    // A sweep must preserve the delete fence even when the session has no pending records or session file.
+    await rm(join(root, "sessions", registration.sessionKey! + ".json"));
+    await new ActionStore(root).settle([binding, { ...binding, sessionId: "unused" }], "delete");
+    expect(await readdir(join(root, "sessions"))).toEqual([registration.sessionKey + ".json"]);
+    await store.openSession(binding);
+    const late = await store.registerAndBind(input, binding, signal);
+    expect(late.lateRun?.actionIds).toEqual([late.registration.id]);
+  });
+
+  test("a damaged owner hint or a failed cache write cannot hide a pending registration", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: root, host: "test", sessionId: "session" };
+    const path = join(root, "record-index.json");
+    const { registration } = await store.registerAndBind({ argv: ["echo", "pending"] }, binding, new AbortController().signal);
+    await Promise.all(Array.from({ length: 64 }, () => store.writeRegistration({ ...registration, id: crypto.randomUUID(), state: "cancelled" })));
+    await store.closeAndClaim({ ...binding, sessionId: "other" });
+    const snapshot = JSON.parse(await readFile(path, "utf8"));
+    snapshot.records[registration.id].sessionKey = sessionKey("test", "other");
+    await writeFile(path, JSON.stringify(snapshot));
+    expect((await new ActionStore(root).closeAndClaim(binding))?.actionIds).toEqual([registration.id]);
+    await rm(path);
+    await mkdir(path);
+    const next = { ...binding, sessionId: "next" };
+    const result = await store.registerAndBind({ argv: ["echo", "other"] }, next, new AbortController().signal);
+    expect((await store.closeAndClaim(next))?.actionIds).toEqual([result.registration.id]);
+    expect((await readdir(root)).filter(name => name.endsWith(".tmp"))).toEqual([]);
   });
 
   test("a delayed bind cannot displace a newer cleanup with the same key", async () => {
