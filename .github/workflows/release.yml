@@ -97,7 +97,7 @@ jobs:
   verify:
     needs: [release, publish]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45 # Four downloads, each with a ten-minute retry window and a final request.
     steps:
       - name: Download both packages from npm and verify the published bytes
         shell: bash
