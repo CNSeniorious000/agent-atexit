@@ -80,6 +80,24 @@ describe("ActionStore", () => {
     expect(await readdir(join(root, "lock-owners"))).toEqual([]);
   });
 
+  test("competing processes replace and drain the same key once after interrupted takeovers", async () => {
+    const { root, store } = await makeStore(), peers = 8;
+    const spawn = (mode: string) => Bun.spawn([process.execPath, join(import.meta.dir, "fixtures", "compete.ts"), root, mode], { stderr: "inherit" });
+    for (let i = 0; i < 2; i++) expect(await spawn("interrupt").exited).toBe(73);
+    const children = Array.from({ length: peers }, () => spawn(String(peers)));
+    try {
+      await Promise.all(children.map(async child => { expect(await child.exited).toBe(0); }));
+    } finally {
+      for (const child of children) child.kill();
+      await Promise.all(children.map(child => child.exited));
+    }
+    const records = await store.list();
+    expect(records.map(record => record.state)).toEqual(["succeeded", ...Array(peers - 1).fill("cancelled")]);
+    expect(await readFile(join(root, "executed"), "utf8")).toBe("x");
+    expect(await readdir(join(root, "locks"))).toEqual([]);
+    expect(await readdir(join(root, "lock-owners"))).toEqual([]);
+  }, 20_000);
+
   test("lists and claims by registration sequence when timestamps tie or the clock moves backward", async () => {
     for (const secondTime of ["2026-01-02T00:00:00.000Z", "2026-01-01T00:00:00.000Z"]) {
       const { root, store } = await makeStore(), binding = { cwd: root, host: "test", sessionId: "ordered" };
