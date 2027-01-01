@@ -221,7 +221,7 @@ export class ActionStore {
       // processes) would otherwise stay pending forever.
       const late = Boolean(session?.closedAt) || (binding.generation !== undefined && session?.generation !== binding.generation) || (session?.openedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.openedSequence) || (session?.archivedSequence !== undefined && current.createdSequence !== undefined && current.createdSequence < session.archivedSequence);
       const order = current.createdSequence;
-      const matches = current.key && order !== undefined && !late ? (await this.scanRecords(key)).pending.filter(record => record.id !== current.id && record.key === current.key) : [];
+      const matches = current.key && order !== undefined && !late ? (await this.scanRecords(key, current)).pending : [];
       // Binding can run out of order. An earlier call must never evict a newer pending command.
       const superseded = order !== undefined && matches.some(record => record.createdSequence !== undefined && record.createdSequence > order);
       const replaced = superseded ? [] : matches;
@@ -356,17 +356,13 @@ export class ActionStore {
 
   // Hermes needs all tracked sessions, including ones with only finished commands. A scoped scan runs
   // under the session lock and also resolves pending commands for replacement or disposal.
-  private async scanRecords(key?: string) {
+  private async scanRecords(key?: string, replacing?: RegistrationRecord) {
     const path = join(this.root, "record-index.json");
     const [all, saved] = await Promise.all([this.recordIds(), readJson<{ records: RecordIndex; checksum: string }>(path).catch(() => undefined)]);
     const index = saved?.records && saved.checksum === indexChecksum(saved.records) ? saved.records : {};
     const trackedKeys = new Set<string>(), pending: RegistrationRecord[] = [];
     let provisional = false, changes = 0, unreadable = 0;
-    // Match list()'s best-effort discovery. A broken file must not strand other sessions' cleanups.
-    const skipUnreadable = (error: unknown) => {
-      if (errorCode(error) !== "ENOENT" && errorCode(error) !== "REGISTRATION_NOT_FOUND") unreadable++;
-      return undefined;
-    };
+    const skipUnreadable = () => { unreadable++; return undefined; };
     // Always enumerate on disk. Older writers never update this cache and concurrent snapshots can lose hints.
     const ids = all.filter(id => {
       const hint = index[id];
@@ -376,8 +372,8 @@ export class ActionStore {
     });
     for (let i = 0; i < ids.length; i += SCAN_BATCH) {
       await Promise.all(ids.slice(i, i + SCAN_BATCH).map(async id => {
-        const record = await readJson<StoredRegistration>(this.recordPath(id)).catch(skipUnreadable);
-        if (!record || record.id !== id) return;
+        const record = await readJson<StoredRegistration>(this.recordPath(id)).catch(() => undefined);
+        if (record?.id !== id) return skipUnreadable();
         if (record.state === "provisional") { provisional = true; return; }
         const { sessionKey } = record;
         if (key === undefined && sessionKey) trackedKeys.add(sessionKey);
@@ -388,10 +384,13 @@ export class ActionStore {
           changes++;
         }
         if (key === undefined || key !== sessionKey || settled) return;
+        if (replacing && (record.id === replacing.id || record.key !== replacing.key)) return;
         const current = record.replacementId ? await this.get(id).catch(skipUnreadable) : record;
         if (current?.state === "pending") pending.push(current);
       }));
     }
+    // Disposal can still run healthy commands. Replacing an unreadable candidate could let both commands run later.
+    if (unreadable && replacing) throw new Error("cannot safely replace cleanup while registration records are unreadable");
     if (unreadable) console.error("atexit: skipped unreadable cleanup records", unreadable);
     // Amortize snapshot writes. A missing or unwritable index only costs extra reads.
     if (changes >= SCAN_BATCH) await atomicWrite(path, { records: index, checksum: indexChecksum(index) }).catch(() => {});

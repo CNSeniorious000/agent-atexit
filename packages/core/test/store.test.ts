@@ -276,7 +276,23 @@ describe("ActionStore", () => {
     expect((await fresh.closeAndClaim({ ...binding, sessionId: "other" }))?.actionIds).toHaveLength(history.length - 1);
   });
 
-  test("unreadable records and successors do not block replacement or disposal of healthy commands", async () => {
+  test("a transient read failure cannot leave two cleanups pending for one key", async () => {
+    const { root, store } = await makeStore(), binding = { cwd: root, host: "test", sessionId: "replace" };
+    const signal = new AbortController().signal;
+    const { registration } = await store.registerAndBind({ argv: ["echo", "first"], key: "server" }, binding, signal);
+    const path = join(root, "records", registration.id + ".json");
+    const replace = () => store.registerAndBind({ argv: ["echo", "second"], key: "server" }, binding, signal);
+    await writeFile(path, "null");
+    await expect(replace()).rejects.toThrow("cannot safely replace");
+    await rm(path);
+    await mkdir(path);
+    await expect(replace()).rejects.toThrow("cannot safely replace");
+    await rm(path, { recursive: true });
+    await store.writeRegistration(registration);
+    expect((await store.closeAndClaim(binding))?.actionIds).toEqual([registration.id]);
+  });
+
+  test("unreadable records and successors do not block disposal of healthy commands", async () => {
     const { root, store } = await makeStore(), binding = { cwd: root, host: "hermes", sessionId: "healthy" };
     const signal = new AbortController().signal;
     const first = await store.registerAndBind({ argv: ["echo", "first"], key: "server" }, binding, signal);
@@ -284,10 +300,8 @@ describe("ActionStore", () => {
     const unreadable = crypto.randomUUID();
     await mkdir(join(root, "records", unreadable + ".json"));
     await store.writeRegistration({ ...first.registration, id: crypto.randomUUID(), state: "cancelled", replacementId: unreadable });
-    const second = await store.registerAndBind({ argv: ["echo", "second"], key: "server" }, binding, signal);
-    expect((await store.get(first.registration.id)).state).toBe("cancelled");
     const runs = await store.settle([binding], "archive");
-    expect(runs.map(run => run.actionIds)).toEqual([[second.registration.id]]);
+    expect(runs.map(run => run.actionIds)).toEqual([[first.registration.id]]);
   });
 
   test("an indexed cancellation with a missing successor remains recoverable after a restart", async () => {
