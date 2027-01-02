@@ -14,6 +14,13 @@ afterEach(async () => {
 });
 
 describe("agent-atexit MCP server", () => {
+  for (const [host, text] of Object.entries({ default: cleanupInstruction, codex: codexCleanupInstruction, hermes: hermesCleanupInstruction, claude: claudeCleanupInstruction })) {
+    test(`${host} guidance preserves requested order and independent batching`, () => {
+      expect(text).toContain("Honor requested order even across resources.");
+      expect(text).toMatch(/independent (task work|work|actions)/);
+    });
+  }
+
   test("selects host guidance through shipped configs without changing shared tool contracts", async () => {
     const pluginRoot = resolve(import.meta.dirname, "../../../plugins/atexit");
     const snapshots = [];

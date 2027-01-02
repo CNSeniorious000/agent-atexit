@@ -53,6 +53,7 @@ const metadata = Bun.YAML.parse(sections[1]!) as { name?: unknown; description?:
 if (metadata?.name !== "defer-cleanup" || typeof metadata.description !== "string") throw new Error("cleanup skill must declare its name and a string description");
 const skillText = `${metadata.description}\n${sections[2]!}`;
 if (!metadata.description.includes(resourceExamples) || !sections[2]!.includes(resourceExamples) || !/register[\s\S]*fallback cleanup/i.test(skillText) || !/cleanup succeeds[\s\S]*cancel/i.test(skillText)) throw new Error("cleanup skill must cover the resource scope, fallback registration, and cancellation after successful cleanup");
+if (!sections[2]!.includes("Honor requested order even across resources.") || !sections[2]!.includes("alongside independent work")) throw new Error("cleanup skill must preserve requested order and independent batching");
 type HermesHooks = Record<string, { command?: string; matcher?: string; timeout?: number; fail_closed?: boolean }[]>;
 const hermes = Bun.YAML.parse(await readFile(resolve(root, "adapters/hermes/config.yaml"), "utf8")) as { approvals?: { tools?: Record<string, string> }; skills?: { auto_load?: string[] }; plugins?: { hook_callback_timeout?: number }; mcp_servers?: { atexit?: { command?: string; args?: string[]; env?: { AGENT_ATEXIT_STATE_DIR?: string } } }; hooks?: HermesHooks };
 const legacy = Bun.YAML.parse(await readFile(resolve(root, "adapters/hermes/legacy-approval.yaml"), "utf8")) as { hooks?: HermesHooks };
