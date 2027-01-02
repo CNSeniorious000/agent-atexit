@@ -17,7 +17,7 @@ describe("agent-atexit MCP server", () => {
   test("selects host guidance through shipped configs without changing shared tool contracts", async () => {
     const pluginRoot = resolve(import.meta.dirname, "../../../plugins/atexit");
     const snapshots = [];
-    for (const [host, instructions] of [["kimi", cleanupInstruction], ["codex", codexCleanupInstruction], ["claude", claudeCleanupInstruction], ["hermes", hermesCleanupInstruction]]) {
+    for (const [host, instructions] of [["kimi", undefined], ["codex", codexCleanupInstruction], ["claude", undefined], ["hermes", undefined]] as const) {
       let config: { command: string; args: string[]; cwd?: string };
       if (host === "kimi") {
         const cwd = resolve(pluginRoot, "../../adapters/kimi-code");
@@ -48,6 +48,19 @@ describe("agent-atexit MCP server", () => {
     expect(hermesTools).toEqual(kimiTools);
     expect(codexTools!.map(({ description, ...contract }) => contract)).toEqual(claudeTools!.map(({ description, ...contract }) => contract));
     expect(codexTools!.filter((tool, i) => tool.description !== claudeTools![i]!.description).map(({ name }) => name).toSorted()).toEqual(["atexit_cancel", "atexit_register"]);
+  });
+
+  test("standalone and legacy MCP clients retain their discovery instructions", async () => {
+    for (const [args, expected] of [[[], cleanupInstruction], [["--hermes"], hermesCleanupInstruction], [["--claude"], claudeCleanupInstruction]] as const) {
+      const client = new Client({ name: "legacy-client", version: "1" });
+      const server = resolve(import.meta.dirname, "../../../plugins/atexit/dist/mcp.mjs");
+      try {
+        await client.connect(new StdioClientTransport({ command: "node", args: [server, ...args] }));
+        expect(client.getInstructions()).toBe(expected);
+      } finally {
+        await client.close();
+      }
+    }
   });
 
   test("registers, lists, and cancels by capability ID", async () => {

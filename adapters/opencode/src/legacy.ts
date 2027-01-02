@@ -54,7 +54,11 @@ function verificationFeedback(calls: readonly ToolCall[]): string {
   return [diagnostics, lifetime].filter(Boolean).join("\n\n");
 }
 
-const opencodeGuidance = "Batch eligible bookkeeping with ready independent task tools, including cleanup. Planning and filler do not count. Respect task ordering and data dependencies.\n\nRegister returned PIDs or session handles in the next tool batch; readiness checks and planning cannot postpone it. Cancel only after an earlier result proves that exact target released; for a PID, require process exit. Sibling calls cannot supply prerequisites; use checked awaits inside orchestration or later responses. Standalone bookkeeping is valid only when no real work, including cleanup, remains. Do not infer absence from checks that hide their errors. Account for partial acquisition before retrying.";
+export const opencodeGuidance = `## Deferred cleanup
+
+Register each temporary resource you keep across calls with atexit_register as soon as its target is known. Register returned PIDs or session handles in the next batch; do not wait for readiness or other targets. Account for partial acquisition before retrying.
+
+Release resources normally. Cancel only after an earlier result proves that exact target released; for a PID, require process exit. A successful release guarantee is sufficient: call atexit_cancel then, without repeating proof. Otherwise verify without hiding errors. Honor requested order even across resources. Batch with ready independent work, including cleanup of other resources. Never race dependent actions; use checked awaits in orchestration or later responses. When nothing else is ready, act alone. Never invent filler.`;
 async function createHooks(context: Parameters<PluginModule["server"]>[0]): ReturnType<PluginModule["server"]> {
   const root = resolveStateRoot();
   const store = new ActionStore(root);
@@ -114,18 +118,17 @@ async function createHooks(context: Parameters<PluginModule["server"]>[0]): Retu
       const skills = (config as typeof config & { skills?: { paths?: string[] } }).skills ??= {};
       skills.paths = [...new Set([...(skills.paths ?? []), fileURLToPath(new URL("./skills/", import.meta.url))])];
     },
-    "experimental.chat.system.transform": async (_input, output) => { output.system.push(opencodeGuidance); },
+    "experimental.chat.system.transform": async (_input, output) => {
+      if (!output.system.includes(opencodeGuidance)) output.system.push(opencodeGuidance);
+    },
     "experimental.chat.messages.transform": async (_input, output) => {
-      const reminderFor = (message: (typeof output.messages)[number]) => {
-        const calls = message.parts.flatMap((part) => part.type === "tool" && (part.state.status === "completed" || part.state.status === "error") ? [{ tool_name: part.tool, tool_input: part.state.input }] : []);
-        const feedback = verificationFeedback(calls), hint = feedback ? "\n\n" + feedback : "";
-        return `\n\n<system-reminder>\n${opencodeGuidance}${hint}\n</system-reminder>`;
-      };
       // Preserve native execution intervals in every request; completion order is otherwise absent from tool text.
       // The host retains this array; replace copied entries rather than the array itself.
       output.messages.forEach((message, messageIndex) => {
-        if (message.info.role !== "assistant") return message;
-        const reminder = reminderFor(message);
+        if (message.info.role !== "assistant") return;
+        const calls = message.parts.flatMap((part) => part.type === "tool" && (part.state.status === "completed" || part.state.status === "error") ? [{ tool_name: part.tool, tool_input: part.state.input }] : []);
+        const feedback = verificationFeedback(calls);
+        const reminder = feedback ? `\n\n<system-reminder>\n${feedback}\n</system-reminder>` : "";
         let changed = false;
         const parts = message.parts.map((part) => {
           if (part.type !== "tool" || (part.state.status !== "completed" && part.state.status !== "error")) return part;
@@ -141,20 +144,16 @@ async function createHooks(context: Parameters<PluginModule["server"]>[0]): Retu
           return { ...part, state };
         });
         if (changed) output.messages[messageIndex] = { ...message, parts };
-      });
-      output.messages.forEach((message, index) => {
-        if (message.info.role !== "assistant") return;
-        const reminder = reminderFor(message);
-        const partIndex = message.parts.findLastIndex((part) => part.type === "tool" && part.tool !== "todowrite" && (part.state.status === "completed" || part.state.status === "error"));
-        const part = message.parts[partIndex];
+        if (!reminder) return;
+        const partIndex = parts.findLastIndex((part) => part.type === "tool" && part.tool !== "todowrite" && (part.state.status === "completed" || part.state.status === "error"));
+        const part = parts[partIndex];
         if (part?.type !== "tool" || (part.state.status !== "completed" && part.state.status !== "error")) return;
         const original = part.state.status === "completed" ? part.state.output : part.state.error;
         if (original.endsWith(reminder)) return;
         // Keep prior request prefixes stable: moving this suffix can break provider session matching and signed context.
-        // Request-only copies leave stored results unchanged, with one reminder per eligible assistant message.
         const state = part.state.status === "completed" ? { ...part.state, output: original + reminder } : { ...part.state, error: original + reminder };
-        const parts = message.parts.slice(); parts[partIndex] = { ...part, state };
-        output.messages[index] = { ...message, parts };
+        parts[partIndex] = { ...part, state };
+        output.messages[messageIndex] = { ...message, parts };
       });
     },
     "tool.execute.after": async (input, output) => {

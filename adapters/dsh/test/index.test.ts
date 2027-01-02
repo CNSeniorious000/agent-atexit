@@ -33,6 +33,39 @@ async function waitForCleanup(root: string, id: string): Promise<void> {
 }
 
 describe("dsh adapter", () => {
+  test("shows one cleanup section for the tools visible to each agent", async () => {
+    const plugin = await import(pathToFileURL(resolve(import.meta.dirname, "../dist/index.js")).href);
+    type Tool = { name: string; guidance?: { section: string; text: (available: string[]) => string } };
+    const tools = new Map<string, Tool>();
+    const sections: { name: string; text: (context: { scope: Map<string, Tool> }) => string }[] = [];
+    plugin.apply({
+      inject: (names: string[], setup: (ctx: unknown) => void) => {
+        if (names.includes("systemPrompt")) setup({ systemPrompt: { section: (s: typeof sections[number]) => sections.push(s) } });
+      },
+      on: () => undefined,
+      tools: { register: (tool: Tool) => tools.set(tool.name, tool), get: (name: string, scope: Map<string, Tool>) => scope.get(name) },
+    });
+    const register = tools.get("atexit_register")!, cancel = tools.get("atexit_cancel")!, list = tools.get("atexit_list")!;
+    const guidance = register.guidance;
+    expect(cancel.guidance).toBe(guidance);
+    expect(list.guidance).toBeUndefined();
+    expect(sections).toHaveLength(guidance ? 0 : 1);
+    expect(guidance?.section ?? sections[0]!.name).toBe("agent-atexit.cleanup");
+    for (const visible of [[register, cancel, list], [register, cancel], [register], [cancel], [list], []]) {
+      const scope = new Map(visible.map(tool => [tool.name, tool]));
+      const text = guidance ? guidance.text([...scope.keys()]) : sections[0]!.text({ scope });
+      expect(text.includes(register.name)).toBe(scope.has(register.name));
+      expect(text.includes(cancel.name)).toBe(scope.has(cancel.name));
+      if (!scope.has(register.name) && !scope.has(cancel.name)) {
+        expect(text).toBe("");
+        continue;
+      }
+      expect(text.match(/Honor requested order even across resources\./g)).toHaveLength(1);
+      expect(text).toContain("Batch with ready independent work");
+      if (scope.has(cancel.name)) expect(text).toContain("only after verifying release");
+    }
+  });
+
   for (const mode of ["missing PATH", "spawn failure"]) test(`drains cleanup with ${mode}`, async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-dsh-worker-")); roots.push(root);
     process.env.AGENT_ATEXIT_STATE_DIR = root;
@@ -68,7 +101,8 @@ describe("dsh adapter", () => {
     plugin.apply({
       get: fullAccess,
       on: () => undefined,
-      inject: (_names: string[], callback: (scoped: unknown) => () => void) => {
+      inject: (names: string[], callback: (scoped: unknown) => () => void) => {
+        if (!names.includes("workingDirectory")) return;
         detach = callback({ workingDirectory: { get: (session: unknown) => { expect(session).toBe(agent.session); reads++; return cwd; } } });
       },
       tools: { register: (tool: any) => tools.set(tool.name, tool) },

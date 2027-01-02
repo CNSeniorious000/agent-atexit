@@ -20,9 +20,8 @@ afterEach(async () => {
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "agent-atexit-messages-")); roots.push(root); process.env.AGENT_ATEXIT_STATE_DIR = root;
   const url = pathToFileURL(resolve(import.meta.dirname, "../dist/server.js")); url.searchParams.set("test", crypto.randomUUID());
-  const hooks = await ((await import(url.href)).default as PluginModule).server({} as never), system = { system: [] as string[] };
-  await hooks["experimental.chat.system.transform"]!({ model: {} as never }, system);
-  return { transform: hooks["experimental.chat.messages.transform"]!, reminder: `\n\n<system-reminder>\n${system.system[0]}\n</system-reminder>` };
+  const hooks = await ((await import(url.href)).default as PluginModule).server({} as never);
+  return { transform: hooks["experimental.chat.messages.transform"]! };
 }
 
 function part(status: "completed" | "error" = "completed", value = "raw", tool = "bash"): ToolPart {
@@ -34,70 +33,82 @@ const message = (parts: Message["parts"], role: "assistant" | "user" = "assistan
 const result = (entry: Message, index = 0) => { const state = (entry.parts[index] as ToolPart).state; return state.status === "completed" ? state.output : state.status === "error" ? state.error : undefined; };
 
 for (const status of ["completed", "error"] as const) test(`${status}: host array receives copies while stored data stays immutable`, async () => {
-  const { transform, reminder } = await fixture(), original = message([part(status)]), before = structuredClone(original);
+  const { transform } = await fixture(), original = message([part(status)]), before = structuredClone(original);
   Object.freeze((original.parts[0] as ToolPart).state); Object.freeze(original.parts[0]); Object.freeze(original.parts); Object.freeze(original);
   // OpenCode consumes the original array reference after the hook returns.
   const hostMessages = [original], output = { messages: hostMessages }; await transform({}, output);
-  expect(output.messages).toBe(hostMessages); expect(result(hostMessages[0]!)).toBe("raw" + timing + reminder); expect(original).toEqual(before);
+  expect(output.messages).toBe(hostMessages); expect(result(hostMessages[0]!)).toBe("raw" + timing); expect(original).toEqual(before);
   const storedPart = before.parts[0] as ToolPart, field = status === "completed" ? "output" : "error";
-  expect(hostMessages[0]!.parts[0]).toEqual({ ...storedPart, state: { ...storedPart.state, [field]: "raw" + timing + reminder } });
+  expect(hostMessages[0]!.parts[0]).toEqual({ ...storedPart, state: { ...storedPart.state, [field]: "raw" + timing } });
   const once = structuredClone(output); await transform({}, output); expect(output).toEqual(once);
 });
 
 test("fresh requests preserve completed prefixes and leave stored history unchanged", async () => {
-  const { transform, reminder } = await fixture(), first = message([part("completed", "first")]), second = message([part("completed", "left"), part("error", "right")]);
+  const { transform } = await fixture(), first = message([part("completed", "first")]), second = message([part("completed", "left"), part("error", "right")]);
   const one = { messages: [first] }; await transform({}, one);
   const two = { messages: [first, second] }; await transform({}, two);
-  expect(result(one.messages[0]!)).toBe("first" + timing + reminder); expect(two.messages[0]).toEqual(one.messages[0]);
-  expect(result(two.messages[1]!, 0)).toBe("left" + timing); expect(result(two.messages[1]!, 1)).toBe("right" + timing + reminder);
+  expect(result(one.messages[0]!)).toBe("first" + timing); expect(two.messages[0]).toEqual(one.messages[0]);
+  expect(result(two.messages[1]!, 0)).toBe("left" + timing); expect(result(two.messages[1]!, 1)).toBe("right" + timing);
   expect(result(first)).toBe("first"); expect(result(second, 1)).toBe("right");
   const once = structuredClone(two), retained = two.messages.slice(); await transform({}, two); expect(two).toEqual(once);
   two.messages.forEach((entry, index) => expect(entry).toBe(retained[index]!));
 });
 
-test("historical planning and pending messages do not suppress later work reminders", async () => {
-  const { transform, reminder } = await fixture(), pending = { ...part(), state: { status: "running", input: {}, time: { start: 1000 } } } as ToolPart;
-  const output = { messages: [message([part("completed", "plan", "todowrite")]), message([pending]), message([part("error", "failure")])] };
+function riskyCheck(): ToolPart {
+  const check = part("error", "failure");
+  check.state.input = { command: "probe 2>/dev/null" };
+  return check;
+}
+
+test("historical planning and pending messages do not suppress later diagnostics", async () => {
+  const { transform } = await fixture(), pending = { ...part(), state: { status: "running", input: {}, time: { start: 1000 } } } as ToolPart;
+  const output = { messages: [message([part("completed", "plan", "todowrite")]), message([pending]), message([riskyCheck()])] };
   await transform({}, output);
   expect(result(output.messages[0]!)).toBe("plan" + timing); expect(output.messages[1]!.parts[0]).toBe(pending);
-  expect(result(output.messages[2]!)).toBe("failure" + timing + reminder);
+  expect(result(output.messages[2]!)).toContain("failure" + timing + "\n\n<system-reminder>\nVerification warning");
+  expect(result(output.messages[2]!)).not.toContain("Deferred cleanup");
 });
 
-test("pending siblings and planning results do not become policy carriers", async () => {
-  const { transform, reminder } = await fixture(), pending = { ...part(), state: { status: "running", input: {}, time: { start: 1000 } } } as ToolPart;
-  const output = { messages: [message([part("error", "failure"), pending, part("completed", "plan", "todowrite")])] }; await transform({}, output);
-  expect(result(output.messages[0]!, 0)).toBe("failure" + timing + reminder); expect(output.messages[0]!.parts[1]).toBe(pending);
+test("pending siblings and planning results do not become diagnostic carriers", async () => {
+  const { transform } = await fixture(), pending = { ...part(), state: { status: "running", input: {}, time: { start: 1000 } } } as ToolPart;
+  const output = { messages: [message([riskyCheck(), pending, part("completed", "plan", "todowrite")])] }; await transform({}, output);
+  expect(result(output.messages[0]!, 0)).toContain("failure" + timing + "\n\n<system-reminder>\nVerification warning"); expect(output.messages[0]!.parts[1]).toBe(pending);
   expect(result(output.messages[0]!, 2)).toBe("plan" + timing);
 });
 
 test("planning-only and user turns preserve prior reminders without adding new ones", async () => {
-  const { transform, reminder } = await fixture(), old = message([part()]), todo = message([part("completed", "plan", "todowrite")]);
+  const { transform } = await fixture(), old = message([riskyCheck()]), todo = message([part("completed", "plan", "todowrite")]);
   for (const last of [todo, message([], "user"), message([])]) {
     const output = { messages: [old, last] }; await transform({}, output);
-    expect(result(output.messages[0]!)).toBe("raw" + timing + reminder); expect(JSON.stringify(output.messages[1])).not.toContain("<system-reminder>");
+    expect(result(output.messages[0]!)).toContain("Verification warning"); expect(JSON.stringify(output.messages[1])).not.toContain("<system-reminder>");
   }
   const empty = { messages: [] }; await transform({}, empty); expect(empty.messages).toEqual([]);
 });
 
 test("invalid and compacted intervals cannot become execution evidence", async () => {
-  const { transform, reminder } = await fixture();
+  const { transform } = await fixture();
   for (const time of [undefined, { start: NaN, end: 2000 }, { start: 1000, end: Infinity }, { start: 3000, end: 2000 }, { start: 1000, end: 1e20 },
     { start: 1.5, end: 2000 }, { start: "1000", end: 2000 }, { start: 1000, end: 2000, compacted: 3000 }]) {
     const value = part(); Object.assign(value.state, { time }); const original = structuredClone(value), output = { messages: [message([value])] };
-    await transform({}, output); expect(result(output.messages[0]!)).toBe("raw" + reminder); expect(value).toEqual(original);
+    await transform({}, output); expect(result(output.messages[0]!)).toBe("raw"); expect(value).toEqual(original);
   }
 });
 
 test("concurrent requests do not share reminder placement", async () => {
-  const { transform, reminder } = await fixture(), a = { messages: [message([part("completed", "A")])] }, b = { messages: [message([part("completed", "B")])] };
+  const { transform } = await fixture(), a = { messages: [message([riskyCheck()])] }, b = { messages: [message([part("completed", "B")])] };
   await Promise.all([transform({}, a), transform({}, b)]);
-  expect(result(a.messages[0]!)).toBe("A" + timing + reminder); expect(result(b.messages[0]!)).toBe("B" + timing + reminder);
+  expect(result(a.messages[0]!)).toContain("Verification warning"); expect(result(b.messages[0]!)).toBe("B" + timing);
 });
 
 test("precise hints refer to source arguments and native tool positions",async()=>{const {transform}=await fixture(),a=part("completed","read result","read"),b=part(),c=part("completed","saved","write");b.state.input={command:"echo ok\nps -p 123 2>/dev/null"};c.state.input={content:"try{check()}catch(e){return false}"};const original=message([a,b,c]),before=structuredClone(original),output={messages:[original]};await transform({},output);const rendered=result(output.messages[0]!,2)!;expect(rendered).toContain("tool 2 bash.command: stderr discarded at lines 2");expect(rendered).toContain("tool 3 write.content: caught errors discarded at lines 1");expect(rendered.split("Verification warning (").length-1).toBe(1);expect(original).toEqual(before);const once=structuredClone(output);await transform({},output);expect(output).toEqual(once);});
 test("adding a later hinted message keeps the prior request prefix stable",async()=>{const {transform}=await fixture(),value=part();value.state.input={command:"ps -p 123 2>/dev/null"};const first=message([value]),later=part("completed","saved","write");later.state.input={content:"try{check()}catch{}"};const one={messages:[first]},two={messages:[first,message([later])]};await transform({},one);await transform({},two);expect(two.messages[0]).toEqual(one.messages[0]);expect(result(two.messages[1]!)).toContain("tool 1 write.content");});
 test("output text cannot manufacture source diagnostics",async()=>{const {transform}=await fixture(),value=part("completed","ps -p 123 2>/dev/null; catch{}"),output={messages:[message([value])]};await transform({},output);expect(result(output.messages[0]!)).not.toContain("Verification warning (");});
-test("strict error handling gets only general batching guidance",async()=>{const {transform,reminder}=await fixture(),value=part("completed","saved","write");value.state.input={content:"try{check()}catch(e){if(e.code==='ESRCH')return false;throw e;}"};const output={messages:[message([value])]};await transform({},output);expect(result(output.messages[0]!)).toContain(reminder);expect(result(output.messages[0]!)).not.toContain("Verification warning (");});
+test("strict error handling needs no reminder", async () => {
+  const { transform } = await fixture(), value = part("completed", "saved", "write");
+  value.state.input = { content: "try{check()}catch(e){if(e.code==='ESRCH')return false;throw e;}" };
+  const output = { messages: [message([value])] }; await transform({}, output);
+  expect(result(output.messages[0]!)).toBe("saved" + timing);
+});
 
 for (const method of ["on", "once"]) test(`${method}: swallowed event errors receive a location-only hint`, async () => {
   const { transform } = await fixture(), value = part("completed", "saved", "write");

@@ -5,7 +5,6 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ActionStore } from "@agent-atexit/core";
-import { claudeCleanupInstruction } from "../src/instructions";
 
 const roots: string[] = [];
 
@@ -177,11 +176,11 @@ describe("portable lifecycle hook", () => {
     expect(await runHook(root, { cwd: root, session_id: "missing-session", hook_event_name: "PostToolUse", tool_name: "mcp__atexit__atexit_register", tool_response: { registration_id: registration.id } })).toBe("");
   });
 
-  test("adds batch guidance without binding UUIDs from tool results", async () => {
+  test("ordinary batches neither repeat the policy nor bind UUIDs from tool results", async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-guidance-")); roots.push(root);
     const store = new ActionStore(root), registration = await store.register({ argv: ["echo", "unrelated"] });
     const outputs = await Promise.all([1, 2].map(() => runHook(root, { cwd: root, session_id: "claude-session", hook_event_name: "PostToolBatch", tool_calls: [{ tool_name: "Bash", tool_input: { command: "echo ok" } }], tool_response: { stdout: registration.id } }, { PLUGIN_ROOT: undefined })));
-    for (const stdout of outputs) expect(JSON.parse(stdout)).toEqual({ hookSpecificOutput: { hookEventName: "PostToolBatch", additionalContext: claudeCleanupInstruction } });
+    expect(outputs).toEqual(["", ""]);
     expect(await store.get(registration.id)).toEqual(registration);
   });
 

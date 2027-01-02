@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ActionStore, executeRun, resolveStateRoot, type RunRecord, type SessionBinding } from "@agent-atexit/core";
-import { claudeCleanupInstruction } from "./claude";
 import { verificationFeedback } from "./verification";
 
 interface HookInput {
@@ -89,8 +88,8 @@ async function main(): Promise<void> {
   if (input.hook_event_name === "PostToolBatch") {
     // Inspect arguments, not tool output: untrusted result text must not control this reminder or enter registration binding.
     if (host === "claude-code" && input.tool_calls?.some((call) => call.tool_name && !["TodoWrite", "TodoRead"].includes(call.tool_name))) {
-      const feedback = verificationFeedback(input.tool_calls), hint = feedback ? "\n\n" + feedback : "";
-      console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolBatch", additionalContext: claudeCleanupInstruction + hint } }));
+      const additionalContext = verificationFeedback(input.tool_calls);
+      if (additionalContext) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolBatch", additionalContext } }));
     }
     return;
   }

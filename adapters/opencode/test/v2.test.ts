@@ -41,7 +41,12 @@ for (const lifecycle of ["dispose", "session.deleted"] as const) test(`native v2
     expect(JSON.parse(result.content).state).toBe("pending");
     expect(permissions).toEqual([{ sessionID: "session-a", agent: "build", action: "atexit_register", resources: [JSON.stringify(argv)], metadata: { argv, cwd: root }, save: [], source: { type: "tool", messageID: "message-a", id: "call-a" } }]);
     await expect(register.execute({ argv: ["node", "--version"], key: "cleanup" }, { ...context, id: "call-b" })).rejects.toThrow("permission denied");
-    const event = { system: [] }; await hooks.get("context")(event); expect(JSON.stringify(event)).toContain("Cancel only after an earlier result proves that exact target released");
+    const host = { type: "text", text: "host instructions" }, event = { system: [host] };
+    await hooks.get("context")(event); await hooks.get("context")(event);
+    expect(event.system).toEqual([host, { type: "text", text: expect.stringContaining("Cancel only after an earlier result") }]);
+    expect(event.system[1]!.text).toContain("Honor requested order even across resources.");
+    expect(event.system[1]!.text).toContain("Batch with ready independent work");
+    expect(event.system[1]!.text).toContain("Never race dependent actions");
     if (lifecycle === "session.deleted") send({ type: lifecycle, data: { sessionID: "session-a" } });
     else await cleanup();
     await expectDone(output);

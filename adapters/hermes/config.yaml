@@ -2,15 +2,15 @@
 approvals:
   tools:
     mcp__atexit__atexit_register: ask
-skills:
-  auto_load: [defer-cleanup]
 plugins:
+  # Merge with existing enabled plugins after installing the adjacent SDK plugin.
+  enabled: [agent-atexit]
   # Hermes otherwise drops overlapping invocations of the same callback. Shell hooks retain their own timeout.
   hook_callback_timeout: 0
 mcp_servers:
   atexit:
     command: node
-    args: [/absolute/path/to/agent-atexit/plugins/atexit/dist/mcp.mjs, --hermes]
+    args: [/absolute/path/to/agent-atexit/plugins/atexit/dist/mcp.mjs, --hermes, --native-prompt]
     env:
       AGENT_ATEXIT_STATE_DIR: ${HERMES_HOME}/atexit
 hooks:

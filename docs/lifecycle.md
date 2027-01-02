@@ -44,11 +44,22 @@ Registration success means the provisional record was persisted, not that the ho
 
 Raw session IDs are hashed together with the host name before they become storage keys. List requires explicit registration IDs, which are random capabilities, so one session cannot enumerate another session's command lines.
 
+## Guidance delivery
+
+Each adapter adds the cleanup policy once, without rewriting host instructions. Tool descriptions explain individual calls. Hooks handle lifecycle events and, where supported, report concrete problems in tool arguments. None of these prompts enforce permissions.
+
+- **Claude Code:** a `prompt.compose` mod appends the session section `agent-atexit.cleanup` after the host and other mods. It leaves an existing section with that ID alone. Older clients or managed policies that disallow prompt mods may omit the section. The plugin does not try to bypass those restrictions.
+- **Hermes:** an [SDK plugin](../adapters/hermes/README.md) registers `agent-atexit.cleanup` for new sessions. Do not also auto-load the skill.
+- **OpenCode:** v1 uses `experimental.chat.system.transform`; v2 adds a text block through the session `context` hook. Reapplying either hook to the same prompt does not add a second copy.
+- **dsh:** registration and cancellation share one guidance section. The current agent sees instructions only for the tools it can use. Older SDKs use the optional `systemPrompt` service and check visibility when assembling the section.
+- **Kimi Code:** the manifest's `systemPrompt` field supplies plugin instructions. Kimi delivers them as a reminder to the main agent, not a modification to the host's system prompt template.
+- **Codex and standalone MCP clients:** `initialize.instructions` carries the policy. The Claude, Hermes and Kimi configurations pass `--native-prompt` to omit that second channel. Existing MCP commands without the flag keep their instructions.
+
 ## Host-specific behavior
 
 ### Claude Code
 
-The plugin uses a scoped MCP server and `SessionStart`/`PostToolUse`/`SessionEnd` command hooks. Claude selects its guidance with `--claude`. A Claude-only `PostToolBatch` hook repeats it once after substantive tool work, with source-location hints when authored commands or code appear to discard errors. These hints are advisory, not shell parsing or proof of release; they do not quote source text or inspect tool results. The hook adds context to the next request without a separate model invocation or changing registration ownership. `SessionEnd` has a short global budget, and plugin-provided timeout fields do not increase it. `/clear` and interactive session switches have host-defined end reasons, so registrations bind to the exact `session_id` supplied by the hook rather than an MCP process environment that may outlive `/clear`.
+The plugin uses a scoped MCP server and `SessionStart`/`PostToolUse`/`SessionEnd` command hooks. `PostToolBatch` emits only source-location hints when authored commands or code appear to discard errors. These hints are advisory, not shell parsing or proof of release; they do not quote source text or inspect tool results. The hook adds context to the next request without a separate model invocation or changing registration ownership. `SessionEnd` has a short global budget, and plugin-provided timeout fields do not increase it. `/clear` and interactive session switches have host-defined end reasons, so registrations bind to the exact `session_id` supplied by the hook rather than an MCP process environment that may outlive `/clear`.
 
 ### Codex
 

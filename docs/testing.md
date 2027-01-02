@@ -30,6 +30,19 @@ Native checks on macOS, 2026-12-30. The CLIs used isolated profiles and a local 
 
 On 2027-01-01, dsh 0.4.0-rc.2 headless with `--approval-policy never` refused registration in both `read-only` and `workspace-write`. In full access it ran the cleanup once on exit. With `ask: true` it rejected the same request and wrote no registration.
 
+## Prompt delivery
+
+On 2027-01-02, we ran the CLIs on macOS with isolated profiles and a loopback provider. We counted the [cleanup policy](lifecycle.md#guidance-delivery) separately in system text, messages and tool definitions on the main agent's outgoing request. The endpoint returned HTTP 400 deliberately: this checks what the host sent, not model behavior or cleanup on exit.
+
+| Host | Where the policy appeared |
+| --- | --- |
+| Claude Code 2.1.358 | Once in system text. The plugin loaded `prompt.compose` and exposed three MCP tools. |
+| Hermes 1.1.1 (local build) | Once in `Plugin Context: agent-atexit.cleanup`, with the skill installed but not auto-loaded. |
+| OpenCode 1.19.6 and 2.7.0 | Once in system text on both versions. The v1 control without the plugin had neither the policy nor the three tools. |
+| dsh 0.4.0-rc.2 | Once in the headless agent's system instructions. |
+| Kimi Code 2.12.0 | Once in a message reminder, not in the system field. |
+| Codex 0.180.0 | Once in the `mcp__atexit` tool namespace description, not in system text or messages. |
+
 ## Native smoke results
 
 Manual checks on macOS, 2026-11-14, using this branch's built adapters and real model/tool calls:

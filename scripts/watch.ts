@@ -21,12 +21,15 @@ async function rebuild(): Promise<void> {
     bundle("packages/mcp/src/server.ts", "mcp.mjs", portableDist),
     bundle("packages/mcp/src/hook.ts", "hook.mjs", portableDist),
     bundle("packages/mcp/src/worker.ts", "worker.mjs", portableDist),
+    bundle("packages/mcp/src/prompt.ts", "prompt.js", portableDist),
     bundle("adapters/opencode/src/server.ts", "server.js", opencodeDist),
     bundle("adapters/opencode/src/worker.ts", "worker.js", opencodeDist),
     bundle("adapters/dsh/src/index.ts", "index.js", dshDist, Object.keys(dshPeers)),
     bundle("adapters/dsh/src/worker.ts", "worker.js", dshDist),
   ]);
-  await cp(portableDist, kimiDist, { force: true, recursive: true });
+  // Keep the Claude mod out of Kimi, including stale copies from earlier builds.
+  await rm(resolve(kimiDist, "prompt.js"), { force: true });
+  await cp(portableDist, kimiDist, { force: true, recursive: true, filter: path => path !== resolve(portableDist, "prompt.js") });
   // Copying alone retains deleted or renamed skills, so discovery would keep exposing stale instructions.
   await rm(resolve(opencodeDist, "skills"), { force: true, recursive: true });
   await cp(resolve(root, "plugins/atexit/skills"), resolve(opencodeDist, "skills"), { recursive: true });

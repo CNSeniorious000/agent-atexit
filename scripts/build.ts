@@ -35,3 +35,7 @@ for (const [entry, name, external] of [["adapters/dsh/src/index.ts", "index.js",
 await mkdir(dirname(resolve(root, "artifacts/.keep")), { recursive: true });
 await cp(portableDist, kimiDist, { force: true, recursive: true });
 await cp(portableDist, resolve(root, "artifacts/portable-dist"), { force: true, recursive: true });
+
+// Claude loads this module in its own worker. It is not part of the portable MCP runtime.
+const mod = await Bun.build({ entrypoints: [resolve(root, "packages/mcp/src/prompt.ts")], format: "esm", minify: true, naming: "prompt.js", outdir: portableDist, target: "node" });
+if (!mod.success) throw new AggregateError(mod.logs, "failed to build Claude prompt module");
