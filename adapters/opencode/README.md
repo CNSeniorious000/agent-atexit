@@ -45,7 +45,7 @@ For vendor options on a LiteLLM `custom_openai` route, use model `options.extra_
 
 For file-based `@ai-sdk/google` overrides, use `google` as the provider ID. In OpenCode 1.18.31 with SDK 3.0.73, an arbitrary ID such as `eval` can silently drop `thinkingConfig` before sending the request.
 
-The adapter repeats its cleanup guidance beside each assistant message's last finished non-planning tool result, including historical results. Keeping those request prefixes stable supports content-based session matching. Each eligible message retains one reminder; stored history stays unchanged. This does not guarantee provider affinity or signature preservation.
+OpenCode v1 appends a single `Deferred cleanup` block through `experimental.chat.system.transform`. OpenCode v2 uses the session `context` hook for the same block. Neither repeats the rules in tool results. On v1, request-only copies still include valid tool timings and, when relevant, a diagnostic on the last finished non-planning result of the affected assistant message. Stored history stays unchanged.
 
 Source-based hints point out potentially hidden verification errors and piped stdio in detached launchers. These advisory matches inspect tool arguments, not results: they can miss unsupported syntax or flag unrelated code. They do not prove resource state, block actions, or change tool execution. Models must still establish target-specific release before cancelling cleanup.
 

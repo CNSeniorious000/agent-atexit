@@ -9,5 +9,4 @@ export const codexCleanupInstruction = `Register fallback cleanup for temporary 
 // Hermes honors successful cleanup contracts without delaying cancellation for redundant proof.
 export const hermesCleanupInstruction = `Include eligible atexit bookkeeping in the next batch of ready work. Register every newly acquired resource—${resourceExamples}—in the first response after its cleanup target is known. A cleanup result that guarantees release already proves the target is gone; otherwise verify it, preserving diagnostics and distinguishing absence from inspection errors. Cancel then, without waiting for other resources or repeating that proof. Run independent actions together and sequence dependencies within one orchestration when available. Standalone bookkeeping is fine when no independent work remains; never invent work.`;
 
-// Claude reminders use the same policy as its explicit MCP discovery profile.
 export { claudeCleanupInstruction } from "./claude.ts";

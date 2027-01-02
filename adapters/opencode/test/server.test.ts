@@ -32,7 +32,9 @@ describe("OpenCode adapter", () => {
     expect(await readFile(join(bundled, "defer-cleanup/SKILL.md"), "utf8")).toBe(await readFile(resolve(import.meta.dirname, "../../../plugins/atexit/skills/defer-cleanup/SKILL.md"), "utf8"));
     const system = { system: ["host instructions"] };
     await hooks["experimental.chat.system.transform"]!({ model: {} as never }, system);
+    await hooks["experimental.chat.system.transform"]!({ model: {} as never }, system);
     expect(system.system).toHaveLength(2);
+    expect(system.system[1]).toMatch(/atexit_register.*atexit_cancel/s);
     expect(system.system[0]).toBe("host instructions"); expect(system.system[1]).toContain("cleanup");
     const output = join(root, "executed.txt");
     const approvals: unknown[] = [];

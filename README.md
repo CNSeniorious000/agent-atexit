@@ -37,6 +37,8 @@ claude plugin marketplace add CNSeniorious000/agent-atexit
 claude plugin install atexit@agent-atexit --scope user
 ```
 
+Claude Code adds a session section through the [mods API](https://code.claude.com/docs/en/plugins/mods). Use a version that supports `prompt.compose` and allows the plugin to contribute to the system prompt. See [guidance delivery](docs/lifecycle.md#guidance-delivery) for compatibility limits.
+
 For local development:
 
 ```bash
@@ -156,7 +158,7 @@ To require approval even in full access, add this override to the profile's `cor
 
 ### Hermes
 
-Merge the [Hermes configuration](adapters/hermes/config.yaml) and install the cleanup skill following [the adapter instructions](adapters/hermes/README.md). Hermes 1.1+ checks each registration through `approvals.tools`. Hermes 0.21.6 through 1.0.x needs the [legacy approval hook](adapters/hermes/README.md#registration-permissions). Existing installs must update their configuration to enable the check.
+Install the [Hermes prompt plugin](adapters/hermes/README.md) and merge the [configuration](adapters/hermes/config.yaml). Remove `defer-cleanup` from `skills.auto_load` when upgrading. Hermes 1.1+ checks each registration through `approvals.tools`. Hermes 0.21.6 through 1.0.x needs the [legacy approval hook](adapters/hermes/README.md#registration-permissions). Existing installs must update their configuration to enable the check.
 
 ## Development
 

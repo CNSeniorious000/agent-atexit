@@ -13,7 +13,7 @@
   "mcpServers": {
     "atexit": {
       "command": "node",
-      "args": ["./dist/mcp.mjs"]
+      "args": ["./dist/mcp.mjs", "--native-prompt"]
     }
   },
   "hooks": [

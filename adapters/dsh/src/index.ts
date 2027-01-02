@@ -39,6 +39,14 @@ export function apply(ctx: Context, config: Config = {}): void {
   const store = new ActionStore(root);
   const agents = new WeakMap<Agent, SessionBinding>();
   const sessions = new Map<string, SessionBinding>();
+  // Optional Cordis service: a tool-only host must still be able to load the adapter.
+  ctx.inject(["systemPrompt"], (scoped) => {
+    scoped.systemPrompt.section({
+      name: "agent-atexit.cleanup",
+      order: 3200,
+      text: `Register fallback cleanup with atexit_register for temporary resources kept live across calls (${resourceExamples}) as soon as their targets are known. Release them normally and cancel with atexit_cancel only after verifying release. Batch with ready independent work, never with the same target's cleanup or verification.`,
+    });
+  });
   let currentDirectory: ((agent: Agent) => string) | undefined;
   ctx.inject(["workingDirectory"], (scoped) => {
     const read = (agent: Agent) => (scoped as unknown as { workingDirectory: { get(session: Agent["session"]): string } }).workingDirectory.get(agent.session);

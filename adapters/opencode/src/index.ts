@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { Plugin } from "@opencode/plugin";
 import { tool } from "@opencode-ai/plugin";
-import legacy from "./legacy.ts";
+import legacy, { opencodeGuidance } from "./legacy.ts";
 
 // Both native versions resolve /server; the shared export exposes their distinct lifecycle APIs.
 export default {
@@ -25,9 +25,9 @@ export default {
       });
     });
     await ctx.session.hook("context", async (event) => {
-      const output = { system: [] as string[] };
-      await hooks["experimental.chat.system.transform"]!({ model: {} as never }, output);
-      event.system.push(...output.system.map(text => ({ type: "text" as const, text })));
+      if (!event.system.some(part => part.type === "text" && part.text === opencodeGuidance)) {
+        event.system.push({ type: "text", text: opencodeGuidance });
+      }
     });
     const abort = new AbortController();
     const events = (async () => {

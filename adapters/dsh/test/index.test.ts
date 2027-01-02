@@ -33,6 +33,18 @@ async function waitForCleanup(root: string, id: string): Promise<void> {
 }
 
 describe("dsh adapter", () => {
+  test("contributes a named cleanup section when the prompt service is present", async () => {
+    const plugin = await import(pathToFileURL(resolve(import.meta.dirname, "../dist/index.js")).href);
+    const sections: { name: string; order: number; text: string }[] = [];
+    plugin.apply({
+      inject: (names: string[], setup: (ctx: unknown) => void) => {
+        if (names.includes("systemPrompt")) setup({ systemPrompt: { section: (s: typeof sections[number]) => sections.push(s) } });
+      },
+      on: () => undefined, tools: { register: () => undefined },
+    });
+    expect(sections).toEqual([{ name: "agent-atexit.cleanup", order: expect.any(Number), text: expect.stringMatching(/register.*cleanup.*cancel/is) }]);
+  });
+
   for (const mode of ["missing PATH", "spawn failure"]) test(`drains cleanup with ${mode}`, async () => {
     const root = await mkdtemp(join(tmpdir(), "agent-atexit-dsh-worker-")); roots.push(root);
     process.env.AGENT_ATEXIT_STATE_DIR = root;
@@ -68,7 +80,8 @@ describe("dsh adapter", () => {
     plugin.apply({
       get: fullAccess,
       on: () => undefined,
-      inject: (_names: string[], callback: (scoped: unknown) => () => void) => {
+      inject: (names: string[], callback: (scoped: unknown) => () => void) => {
+        if (!names.includes("workingDirectory")) return;
         detach = callback({ workingDirectory: { get: (session: unknown) => { expect(session).toBe(agent.session); reads++; return cwd; } } });
       },
       tools: { register: (tool: any) => tools.set(tool.name, tool) },

@@ -4,7 +4,6 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { verificationFeedback } from "../src/verification";
-import { claudeCleanupInstruction } from "../src/instructions";
 const call=(name:string,input:NonNullable<Parameters<typeof verificationFeedback>[0][number]["tool_input"]> & {stdout?:unknown})=>({tool_name:name,tool_input:input});
 test("identifies discarded stderr with decoded argument line numbers",()=>{const result=verificationFeedback([call("Bash",{command:"echo ok\nps -p 123 2>/dev/null\nlsof -i :123 2>\"/dev/null\""})]);expect(result).toContain("tool 1 bash.command: stderr discarded at lines 2,3");expect(result).not.toContain("ps -p");});
 test("pinpoints an authored catch that loses the exception",()=>{const result=verificationFeedback([call("Write",{content:"function alive(){\n try{return check()}\n catch(e){ return false; }\n}"})]);expect(result).toContain("tool 1 write.content: caught errors discarded at lines 3");});
@@ -21,8 +20,11 @@ function run(input:unknown,extraEnv:Record<string,string>={}) {
  try{const result=spawnSync("node",[join(import.meta.dirname,"../../../plugins/atexit/dist/hook.mjs")],{input:JSON.stringify(input),encoding:"utf8",env});expect(result.status).toBe(0);expect(result.stderr).toBe("");expect(existsSync(root)).toBe(false);return result.stdout?JSON.parse(result.stdout):null;}finally{rmSync(dir,{recursive:true,force:true});}
 }
 const base={session_id:"isolated-located-feedback-probe",cwd:import.meta.dirname,hook_event_name:"PostToolBatch"};
-test("injects one policy plus factual hint for the whole batch",()=>{const calls=[call("Bash",{command:"printf ok 2>/dev/null"}),call("Write",{content:"try{probe()}catch{return false}"})];expect(run({...base,tool_calls:calls})).toEqual({hookSpecificOutput:{hookEventName:"PostToolBatch",additionalContext:claudeCleanupInstruction+"\n\n"+verificationFeedback(calls)}});});
-test("ordinary work keeps policy without a diagnostic warning",()=>expect(run({...base,tool_calls:[call("Bash",{command:"echo ok"})]})).toEqual({hookSpecificOutput:{hookEventName:"PostToolBatch",additionalContext:claudeCleanupInstruction}}));
+test("emits only a factual hint for the whole batch", () => {
+  const calls = [call("Bash", { command: "printf ok 2>/dev/null" }), call("Write", { content: "try{probe()}catch{return false}" })];
+  expect(run({ ...base, tool_calls: calls })).toEqual({ hookSpecificOutput: { hookEventName: "PostToolBatch", additionalContext: verificationFeedback(calls) } });
+});
+test("ordinary work does not repeat standing guidance", () => expect(run({ ...base, tool_calls: [call("Bash", { command: "echo ok" })] })).toBe(null));
 test("planning-only and empty batches remain silent",()=>{expect(run({...base,tool_calls:[call("TodoWrite",{content:"catch{}"})]})).toBe(null);expect(run({...base,tool_calls:[]})).toBe(null);});
 test("other hosts and legacy Bash results remain silent",()=>{expect(run({...base,tool_calls:[call("Bash",{command:"echo ok 2>/dev/null"})]},{PLUGIN_ROOT:"/isolated/codex"})).toBe(null);expect(run({...base,hook_event_name:"post_tool_call",...call("Bash",{command:"2>/dev/null"})})).toBe(null);expect(run({...base,hook_event_name:"PostToolUse",...call("Bash",{command:"2>/dev/null"})})).toBe(null);});
 

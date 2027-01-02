@@ -2,11 +2,17 @@
 
 This adapter is experimental; see [Guidance delivery and limits](#guidance-delivery-and-limits).
 
-Merge `config.yaml` into your Hermes configuration, replacing `/absolute/path/to/agent-atexit` with this checkout. Build the portable plugin first with `bun run build`, and copy `plugins/atexit/skills/defer-cleanup` into `$HERMES_HOME/skills/`. Export `HERMES_HOME` (normally `~/.hermes`), or replace its references in the config with an absolute path. Hermes filters inherited MCP environment variables, so configure the same state directory explicitly for both MCP and hooks.
+From the repository root, build the MCP server and hooks and validate the [SDK plugin](agent-atexit). Use a Hermes build that supports `Plugin.system_prompt_section`. If validation fails, see [older hosts](#guidance-delivery-and-limits) before changing your configuration.
 
-Use Hermes 0.21.6 or newer. The template sets `skills.auto_load: [defer-cleanup]`, so `hermes chat` loads the installed skill into each new session without an extra CLI flag or a system-prompt patch. Merge this entry with any existing auto-loaded skills. Missing or disabled skills are skipped, and `--ignore-rules` / `HERMES_IGNORE_RULES=1` suppresses auto-loading. Changes take effect in a new session. Older releases can explicitly preload the skill with `hermes chat -s defer-cleanup`.
+```bash
+export HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
+bun run build
+hermes plugins validate --require-sdk adapters/hermes/agent-atexit
+```
 
-Skill loading and MCP tool visibility are separate. Hermes 0.21.4 defers MCP tool descriptions and ignores `anthropic/alwaysLoad`, so auto-loading the skill does not guarantee that atexit tools are visible in the first request. Tool discovery follows Hermes's native behavior. Hermes 0.21.4 rejects shortened MCP names such as `atexit_register`; calls must use the exposed name, such as `mcp__atexit__atexit_register`.
+Copy `adapters/hermes/agent-atexit/` to `$HERMES_HOME/plugins/agent-atexit/` and run `hermes plugins enable agent-atexit`. Merge [config.yaml](config.yaml) into the active profile, keeping your other plugins, approvals and hooks. Replace `/absolute/path/to/agent-atexit` with this checkout. Export `HERMES_HOME` in the host environment or use absolute paths. Hermes filters inherited MCP environment variables, so configure the same state directory explicitly for both MCP and hooks.
+
+When upgrading, remove only `defer-cleanup` from `skills.auto_load`. You can keep the skill installed for on-demand use. Start a fresh session: the prompt should contain one `Plugin Context: agent-atexit.cleanup` section, not an auto-loaded skill. Tool discovery is separate. Use the names exposed by Hermes, e.g. `mcp__atexit__atexit_register`.
 
 ## Registration permissions
 
@@ -37,8 +43,8 @@ Use a fresh session ID after finalization. Resuming a finalized session ID is un
 
 ## Guidance delivery and limits
 
-The shared skill and tool descriptions provide the cleanup rules. Hermes 0.21.4's native [`skills.auto_load`](https://github.com/NousResearch/hermes-agent/blob/d337b736aa1e8ebecfab043842d13e4a2d2f48a3/website/docs/user-guide/configuration.md#L793-L802) is the documented way to load installed skills through Hermes's own prompt lifecycle. The adapter uses native configuration, MCP and hooks; installation does not require modifying Hermes source.
+The SDK plugin contributes only a stable session section. It does not register tools or run commands. The MCP server supplies tools; `--native-prompt` omits its duplicate discovery instructions. Shell hooks still own registration binding and cleanup. No Hermes source changes are required.
 
-The MCP command selects `--hermes` metadata for compatibility, but Hermes 0.21.4 does not pass `initialize.instructions` to the model. Those server instructions are not the guidance delivery path for this setup.
+On older hosts without the section API, omit the `agent-atexit` entry from `plugins.enabled` and the `--native-prompt` flag from the MCP command. Keep `--hermes`. Some builds ignore MCP `initialize.instructions`; on those builds copy `plugins/atexit/skills/defer-cleanup` to `$HERMES_HOME/skills/` and use `hermes chat -s defer-cleanup` instead of the plugin. Never enable both paths together.
 
 The [native smoke record](../../docs/testing.md#native-smoke-results) distinguishes clean-release lifecycle checks from model behavior. The 0.23.1 probe explicitly requested registration and verified the cleanup on disk; it does not validate autonomous resource recognition or batching.

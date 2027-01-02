@@ -12,6 +12,8 @@ dsh plugin --profile web add @agent-atexit/dsh@0.3.5
 
 ## Use
 
+The plugin adds `agent-atexit.cleanup` through `systemPrompt.section` when the service is present. A tool-only host can still load the tools without a prompt service.
+
 Ask the agent to register a fallback with `atexit_register` as soon as it creates a temporary resource. Use `atexit_list` to see pending commands. After the agent cleans up the resource and verifies success, it can call `atexit_cancel` with the returned `registration_id`.
 
 Cleanup runs as your OS user outside the sandbox, without a second prompt. The plugin checks DSH's sandbox policy on each registration. In `read-only` and `workspace-write`, DSH shows the exact `argv` and working directory for approval. Rejection, cancellation or missing approval leaves the command unregistered.

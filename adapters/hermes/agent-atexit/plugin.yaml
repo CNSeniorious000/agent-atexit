@@ -1,0 +1,4 @@
+name: agent-atexit
+version: 0.3.5
+description: Add cleanup guidance for the agent-atexit MCP tools.
+author: CNSeniorious000
