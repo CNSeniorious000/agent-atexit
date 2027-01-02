@@ -51,7 +51,7 @@ Each adapter adds the cleanup policy once, without rewriting host instructions. 
 - **Claude Code:** a `prompt.compose` mod appends the session section `agent-atexit.cleanup` after the host and other mods. It leaves an existing section with that ID alone. Older clients or managed policies that disallow prompt mods may omit the section. The plugin does not try to bypass those restrictions.
 - **Hermes:** an [SDK plugin](../adapters/hermes/README.md) registers `agent-atexit.cleanup` for new sessions. Do not also auto-load the skill.
 - **OpenCode:** v1 uses `experimental.chat.system.transform`; v2 adds a text block through the session `context` hook. Reapplying either hook to the same prompt does not add a second copy.
-- **dsh:** the adapter registers a named section with the `systemPrompt` service when available. The tools do not require that service.
+- **dsh:** registration and cancellation share one guidance section. The current agent sees instructions only for the tools it can use. Older SDKs use the optional `systemPrompt` service and check visibility when assembling the section.
 - **Kimi Code:** the manifest's `systemPrompt` field supplies plugin instructions. Kimi delivers them as a reminder to the main agent, not a modification to the host's system prompt template.
 - **Codex and standalone MCP clients:** `initialize.instructions` carries the policy. The Claude, Hermes and Kimi configurations pass `--native-prompt` to omit that second channel. Existing MCP commands without the flag keep their instructions.
 

@@ -12,7 +12,7 @@ dsh plugin --profile web add @agent-atexit/dsh@0.3.5
 
 ## Use
 
-The plugin adds `agent-atexit.cleanup` through `systemPrompt.section` when the service is present. A tool-only host can still load the tools without a prompt service.
+The shared `agent-atexit.cleanup` section describes only the registration and cancellation tools available to the current agent. If neither is available, the section is empty. Older SDKs use the optional `systemPrompt` service for the same scoped guidance.
 
 Ask the agent to register a fallback with `atexit_register` as soon as it creates a temporary resource. Use `atexit_list` to see pending commands. After the agent cleans up the resource and verifies success, it can call `atexit_cancel` with the returned `registration_id`.
 

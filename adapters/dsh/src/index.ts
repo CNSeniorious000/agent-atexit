@@ -34,19 +34,25 @@ function archivedSessionIds(change: WorkspaceDomainChange): string[] {
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
 }
 
+const cleanupOptions = {
+  guidance: {
+    section: "agent-atexit.cleanup",
+    order: "MCP_SERVERS",
+    text(available: readonly string[]) {
+      const register = available.includes("atexit_register"), cancel = available.includes("atexit_cancel");
+      if (!register && !cancel) return "";
+      const acquire = register ? `Register fallback cleanup with atexit_register for temporary resources kept live across calls (${resourceExamples}) as soon as their targets are known. ` : "";
+      const release = cancel ? "Release resources normally and cancel with atexit_cancel only after verifying release." : "Release resources normally and verify release.";
+      return `${acquire}${release} Honor requested order even across resources. Batch with ready independent work, never with the same target's cleanup or verification.`;
+    },
+  },
+} as const;
+
 export function apply(ctx: Context, config: Config = {}): void {
   const root = resolveStateRoot();
   const store = new ActionStore(root);
   const agents = new WeakMap<Agent, SessionBinding>();
   const sessions = new Map<string, SessionBinding>();
-  // Optional Cordis service: a tool-only host must still be able to load the adapter.
-  ctx.inject(["systemPrompt"], (scoped) => {
-    scoped.systemPrompt.section({
-      name: "agent-atexit.cleanup",
-      order: 3200,
-      text: `Register fallback cleanup with atexit_register for temporary resources kept live across calls (${resourceExamples}) as soon as their targets are known. Release them normally and cancel with atexit_cancel only after verifying release. Honor requested order even across resources. Batch with ready independent work, never with the same target's cleanup or verification.`,
-    });
-  });
   let currentDirectory: ((agent: Agent) => string) | undefined;
   ctx.inject(["workingDirectory"], (scoped) => {
     const read = (agent: Agent) => (scoped as unknown as { workingDirectory: { get(session: Agent["session"]): string } }).workingDirectory.get(agent.session);
@@ -96,7 +102,8 @@ export function apply(ctx: Context, config: Config = {}): void {
     }
   }, { global: true });
   const summary = { registration_id: { type: "string", required: true }, state: { type: "string", required: true } } as const;
-  ctx.tools.register(defineTool({
+  const register = defineTool({
+    ...cleanupOptions,
     name: "atexit_register",
     description: `${registerGuidance} Cover temporary resources such as ${resourceExamples}. Batch with ready independent work.`,
     parameters: {
@@ -135,8 +142,10 @@ export function apply(ctx: Context, config: Config = {}): void {
       if (result.lateRun) await startRun(result.lateRun);
       return registrationResult(result.registration);
     },
-  }));
-  ctx.tools.register(defineTool({
+  });
+  ctx.tools.register(register);
+  const cancel = defineTool({
+    ...cleanupOptions,
     name: "atexit_cancel",
     description: cancelGuidance + " A stop acknowledgment alone is insufficient. Batch with independent work, never with this target's cleanup or verification.",
     parameters: { registration_id: { type: "string", required: true } },
@@ -148,7 +157,18 @@ export function apply(ctx: Context, config: Config = {}): void {
       const input = args as { registration_id: string };
       return cancellationResult(await store.cancel(input.registration_id));
     },
-  }));
+  });
+  ctx.tools.register(cancel);
+  // Older SDKs drop guidance in defineTool. Resolve their scoped registrations at assembly time.
+  if (!("guidance" in register)) ctx.inject(["systemPrompt"], (scoped) => {
+    scoped.systemPrompt.section({
+      name: cleanupOptions.guidance.section,
+      order: 3200,
+      text: ({ scope }) => cleanupOptions.guidance.text([register, cancel]
+        .filter(tool => ctx.tools.get(tool.name, scope) === tool)
+        .map(tool => tool.name)),
+    });
+  });
   ctx.tools.register(defineTool({
     name: "atexit_list",
     description: listGuidance,
