@@ -44,7 +44,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     scoped.systemPrompt.section({
       name: "agent-atexit.cleanup",
       order: 3200,
-      text: `Register fallback cleanup with atexit_register for temporary resources kept live across calls (${resourceExamples}) as soon as their targets are known. Release them normally and cancel with atexit_cancel only after verifying release. Batch with ready independent work, never with the same target's cleanup or verification.`,
+      text: `Register fallback cleanup with atexit_register for temporary resources kept live across calls (${resourceExamples}) as soon as their targets are known. Release them normally and cancel with atexit_cancel only after verifying release. Honor requested order even across resources. Batch with ready independent work, never with the same target's cleanup or verification.`,
     });
   });
   let currentDirectory: ((agent: Agent) => string) | undefined;

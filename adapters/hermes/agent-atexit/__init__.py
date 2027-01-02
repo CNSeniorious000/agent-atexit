@@ -10,7 +10,8 @@ plugin.system_prompt_section(
     "first response after its cleanup target is known. Prefer direct argv. Register before creation "
     "only if cleanup tolerates absence. Release resources normally. Cancel with mcp__atexit__atexit_cancel only "
     "after a result proves that exact target was released. A successful cleanup that guarantees "
-    "release suffices; otherwise verify it without hiding errors. Batch eligible bookkeeping with "
+    "release suffices; otherwise verify it without hiding errors. "
+    "Honor requested order even across resources. Batch eligible bookkeeping with "
     "ready independent work, including cleanup of other resources. Never race cancellation with "
     "its own cleanup or verification. Within an orchestration, await and check results first. "
     "Don't invent work or delay registration to fill a batch.",

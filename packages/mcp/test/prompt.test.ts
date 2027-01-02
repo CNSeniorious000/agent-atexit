@@ -25,6 +25,8 @@ print(json.dumps(sections))
   const sections = JSON.parse(output);
   expect(sections).toEqual([["agent-atexit.cleanup", expect.stringContaining(resourceExamples)]]);
   expect(sections[0][1]).toMatch(/mcp__atexit__atexit_register.*mcp__atexit__atexit_cancel/s);
+  expect(sections[0][1]).toContain("Honor requested order even across resources.");
+  expect(sections[0][1]).toContain("ready independent work");
 });
 
 test("Claude composes one session section after the host and other mods", async () => {
@@ -43,6 +45,8 @@ test("Claude composes one session section after the host and other mods", async 
   });
   const result = await compose(host);
   expect(result.sections.at(-1).text).toMatch(/atexit_register.*atexit_cancel/s);
+  expect(result.sections.at(-1).text).toContain("Honor requested order even across resources.");
+  expect(result.sections.at(-1).text).toContain("ready independent work");
   expect(result.sections).toEqual([...host, { id: "agent-atexit.cleanup", text: claudeCleanupInstruction, scope: "session" }]);
   expect(await compose(result.sections)).toEqual(result);
   const collision = [...host, { id: "agent-atexit.cleanup", text: "existing section", scope: "session" }];

@@ -43,6 +43,8 @@ describe("dsh adapter", () => {
       on: () => undefined, tools: { register: () => undefined },
     });
     expect(sections).toEqual([{ name: "agent-atexit.cleanup", order: expect.any(Number), text: expect.stringMatching(/register.*cleanup.*cancel/is) }]);
+    expect(sections[0]!.text).toContain("Honor requested order even across resources.");
+    expect(sections[0]!.text).toContain("Batch with ready independent work");
   });
 
   for (const mode of ["missing PATH", "spawn failure"]) test(`drains cleanup with ${mode}`, async () => {

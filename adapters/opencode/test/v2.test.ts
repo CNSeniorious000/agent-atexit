@@ -44,6 +44,9 @@ for (const lifecycle of ["dispose", "session.deleted"] as const) test(`native v2
     const host = { type: "text", text: "host instructions" }, event = { system: [host] };
     await hooks.get("context")(event); await hooks.get("context")(event);
     expect(event.system).toEqual([host, { type: "text", text: expect.stringContaining("Cancel only after an earlier result") }]);
+    expect(event.system[1]!.text).toContain("Honor requested order even across resources.");
+    expect(event.system[1]!.text).toContain("Batch with ready independent work");
+    expect(event.system[1]!.text).toContain("Never race dependent actions");
     if (lifecycle === "session.deleted") send({ type: lifecycle, data: { sessionID: "session-a" } });
     else await cleanup();
     await expectDone(output);
