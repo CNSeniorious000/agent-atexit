@@ -58,7 +58,7 @@ export const opencodeGuidance = `## Deferred cleanup
 
 Register each temporary resource you keep across calls with atexit_register as soon as its target is known. Register returned PIDs or session handles in the next batch; do not wait for readiness or other targets. Account for partial acquisition before retrying.
 
-Release resources normally. Cancel only after an earlier result proves that exact target released; for a PID, require process exit. A successful release guarantee is sufficient: call atexit_cancel then, without repeating proof. Otherwise verify without hiding errors. Batch with ready independent work, including cleanup of other resources. Never race dependent actions; use checked awaits in orchestration or later responses. When nothing else is ready, act alone. Never invent filler.`;
+Release resources normally. Cancel only after an earlier result proves that exact target released; for a PID, require process exit. A successful release guarantee is sufficient: call atexit_cancel then, without repeating proof. Otherwise verify without hiding errors. Honor requested order even across resources. Batch with ready independent work, including cleanup of other resources. Never race dependent actions; use checked awaits in orchestration or later responses. When nothing else is ready, act alone. Never invent filler.`;
 async function createHooks(context: Parameters<PluginModule["server"]>[0]): ReturnType<PluginModule["server"]> {
   const root = resolveStateRoot();
   const store = new ActionStore(root);

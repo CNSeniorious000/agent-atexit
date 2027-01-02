@@ -35,6 +35,7 @@ describe("OpenCode adapter", () => {
     await hooks["experimental.chat.system.transform"]!({ model: {} as never }, system);
     expect(system.system).toHaveLength(2);
     expect(system.system[1]).toMatch(/atexit_register.*atexit_cancel/s);
+    expect(system.system[1]).toContain("Honor requested order even across resources.");
     expect(system.system[0]).toBe("host instructions"); expect(system.system[1]).toContain("cleanup");
     const output = join(root, "executed.txt");
     const approvals: unknown[] = [];
