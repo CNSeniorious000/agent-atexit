@@ -14,10 +14,18 @@ afterEach(async () => {
 });
 
 describe("agent-atexit MCP server", () => {
-  for (const [host, text] of Object.entries({ default: cleanupInstruction, codex: codexCleanupInstruction, hermes: hermesCleanupInstruction, claude: claudeCleanupInstruction })) {
-    test(`${host} guidance preserves requested order and independent batching`, () => {
-      expect(text).toContain("Honor requested order even across resources.");
-      expect(text).toMatch(/independent (task work|work|actions)/);
+  const guidancePolicies = {
+    default: { text: cleanupInstruction, order: "Honor requested order even across resources.", batch: "when independent task work is ready: use parallel calls or one orchestration invocation." },
+    codex: { text: codexCleanupInstruction, order: "Honor requested order even across resources.", batch: "Batch with ready independent work." },
+    hermes: { text: hermesCleanupInstruction, order: "Honor requested order even across resources.", batch: "Run independent actions together and sequence dependencies within one orchestration when available." },
+    claude: { text: claudeCleanupInstruction, order: "Honor requested order even across resources.", batch: "Pair eligible bookkeeping with the next ready independent work." },
+  } as const;
+  for (const [host, policy] of Object.entries(guidancePolicies)) {
+    test(host + " guidance preserves requested order and independent batching", () => {
+      expect(policy.text).toContain(policy.order);
+      expect(policy.text).toContain(policy.batch);
+      expect(policy.text).not.toMatch(/(?:never|do not|don't)\s+(?:honor|preserve|follow)\s+requested order/i);
+      expect(policy.text).not.toMatch(/(?:never|do not|don't)\s+(?:batch|run|pair)\b.*\bindependent\b/i);
     });
   }
 
